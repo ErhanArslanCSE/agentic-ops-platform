@@ -35,5 +35,17 @@ instructions.
   personally defended. AI drafts; a human edits and owns each claim.
 
 ## Installed tooling
-- _(none yet — this section records any approved Claude Code plugins/skills: source + name + commit/version
-  + scope + reason. Updated when tooling is approved.)_
+
+**Third-party plugins / marketplaces: none installed.** Evaluated the Claude Code plugin ecosystem
+(Tier-1 `claude-plugins-official`; the community tier was not added). Installed none: the relevant official
+candidates (`mcp-server-dev`, `skill-creator`) are generic guidance skills, and for the MCP server a generic
+builder risks nudging toward the stdio/no-auth tutorial default this design deliberately rejects (the MCP
+server re-validates the Keycloak JWT itself and is the RBAC enforcement point). The bespoke environment in
+this repo is the intended tooling. Revisit only if a first-tier plugin offers something it cannot.
+
+**Project skills (`.claude/skills/`, committed, project scope):**
+- `secure-component` — pre-flight security checklist for the sensitive surfaces. Triggers when writing code
+  that validates a JWT, enforces RBAC, builds SQL, defines an MCP tool, caches PII, exports traces, or writes
+  to `audit_log`.
+- `shippable-doc` — shippable-artifact voice + public-repo safety bar. Triggers when creating or editing
+  public-facing prose (README, `AI_USAGE.md`, eval commentary, `DOMAIN_PACK.md`, `SECURITY.md`).
