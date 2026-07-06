@@ -4,8 +4,8 @@ argument-hint: "<what you delegated / reviewed or rewrote / hallucinations caugh
 allowed-tools: Read, Edit, Bash(date:*)
 ---
 
-Append a new dated entry to `AI_USAGE.md`. This is the maintainer's running log
-and it is graded on being real and specific, so:
+Append a new dated entry to `AI_USAGE.md`. This is the maintainer's running log;
+it is only worth keeping if every entry is real and specific, so:
 
 - Get today's date by running `date +%Y-%m-%d` — never guess it.
 - Append; never rewrite or reorder existing entries.
