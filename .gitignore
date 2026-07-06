@@ -1,0 +1,50 @@
+# ---- Secrets / environment ----
+.env
+.env.*
+!.env.example
+secrets/
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+.python-version
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+
+# ---- Node ----
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# ---- Docker ----
+# (compose files are committed; local overrides and volumes are not)
+docker-compose.override.yml
+*.pid
+
+# ---- Editor / OS cruft ----
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# ---- Local tooling / data ----
+*.log
+.phoenix/

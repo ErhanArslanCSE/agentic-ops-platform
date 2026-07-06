@@ -1,0 +1,8 @@
+# Code ownership for sensitive surfaces only.
+# These paths get hand-review by the maintainer and are not accepted blind.
+# (Paths are declared ahead of the code landing; GitHub matches them once they exist.)
+
+/core/auth/            @ErhanArslanCSE
+/core/mcp/             @ErhanArslanCSE
+/keycloak/             @ErhanArslanCSE
+/.github/workflows/    @ErhanArslanCSE

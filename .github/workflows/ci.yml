@@ -1,0 +1,31 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pre-commit
+        run: python -m pip install --upgrade pip pre-commit
+
+      # Runs the exact same hooks as the local git gate — no drift. This includes
+      # the unit-test gate (the pytest-unit hook, exit-5-as-pass), so there is no
+      # separate pytest step: a redundant one would also fail here anyway, because
+      # GitHub Actions runs steps under `set -e` and pytest's exit 5 would abort
+      # the step before the exit-5-as-pass check could run.
+      - name: pre-commit (all files)
+        run: pre-commit run --all-files
+
+  # By design this workflow does NOT stand up Postgres/Redis/Keycloak/Docker.
+  # Integration and eval require the live stack and are a locally demonstrated
+  # `make test` / /verify, not a CI job that would need real service credentials.

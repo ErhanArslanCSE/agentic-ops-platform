@@ -1,0 +1,56 @@
+# Git-level quality gate. Every hook is pinned to a specific rev (never a branch).
+# Install once:  pre-commit install && pre-commit install --hook-type commit-msg
+minimum_pre_commit_version: "3.5.0"
+
+repos:
+  # ---- Formatting / lint on staged Python ----
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.8.6
+    hooks:
+      - id: ruff
+        args: [--fix]
+      - id: ruff-format
+
+  - repo: https://github.com/psf/black
+    rev: 24.10.0
+    hooks:
+      - id: black
+
+  # ---- Secret scanning (default rules + the custom URL-token rule) ----
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.21.2
+    hooks:
+      - id: gitleaks
+        args: ["--config", ".gitleaks.toml"]
+
+  # ---- Conventional Commits at commit-msg (Python-native, no Node toolchain) ----
+  - repo: https://github.com/compilerla/conventional-pre-commit
+    rev: v3.6.0
+    hooks:
+      - id: conventional-pre-commit
+        stages: [commit-msg]
+
+  # ---- Standard hygiene hooks ----
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-added-large-files
+      - id: check-merge-conflict
+
+  # ---- Fast unit-test gate ----
+  # Runs unit tests only. Exit code 5 ("no tests collected") is treated as PASS,
+  # so a test-free repo still commits, but a failing unit test blocks the commit.
+  # Integration tests run against the live stack via `make test` / /verify, not here.
+  - repo: local
+    hooks:
+      - id: pytest-unit
+        name: pytest (unit; exit code 5 = no tests = pass)
+        entry: bash -c 'pytest -m "not integration" -q; rc=$?; [ "$rc" -eq 0 ] || [ "$rc" -eq 5 ]'
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
