@@ -34,6 +34,34 @@ instructions.
 - README trade-offs, `AI_USAGE.md`, and eval commentary are first-person and plain — only claims that can be
   personally defended. AI drafts; a human edits and owns each claim.
 
+## Working methodology — risk-tiered review
+
+Every change is handled at the tier set by the riskiest surface it touches. Higher tiers add review; they
+never remove a lower tier's gates.
+
+**Tier 0 — every change.** The standing gates apply: pre-commit (format, lint, secret scan,
+conventional-commit message, unit-test gate) and the PostToolUse Python formatter. For any change spanning
+more than one file, present a short plan (exact paths + the judgement calls) and STOP for approval before
+writing.
+
+**Tier 1 — any change touching a sensitive or design surface.** Triggers: authentication, RBAC/authorization,
+SQL, secrets, the audit trail, the MCP tool boundary, eval, or any non-trivial design choice. Before the
+change is accepted, run a structured skeptic pass and record it:
+- **Thesis** — the change, and why it is correct and safe.
+- **Antithesis** — the strongest case that it is wrong, unsafe, or incomplete: the failure mode, the bypass,
+  the missing deny-path, the injection vector, the config that can drift.
+- **Synthesis** — what is actually done in light of the antithesis.
+Use the read-only code-reviewer subagent for the security/correctness lens. It flags; a human decides.
+
+**Tier 2 — an architecture fork with real alternatives.** Do not decide alone. STOP and surface the options —
+each with its trade-off and a recommendation — for a human call.
+
+**Report-and-approve at every STOP.** Keep it short: (a) what was done, (b) key decisions + why + what was
+rejected, (c) what was reviewed or gated + findings, (d) open questions or impasses needing a human call.
+
+**Impasse rule.** On any Tier 1 or Tier 2 surface, if you hit a dead-end or genuine uncertainty, STOP and
+raise it. Never guess past it.
+
 ## Installed tooling
 
 **Third-party plugins / marketplaces: none installed.** Evaluated the Claude Code plugin ecosystem
