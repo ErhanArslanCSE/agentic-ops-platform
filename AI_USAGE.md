@@ -60,3 +60,38 @@ CI would go red on the very first push even though the local hook passes fine (t
 `bash -c`, no `-e`). So the "same as local, no drift" comment wasn't actually true for that step, and it's
 kind of redundant anyway since the pre-commit step above already runs the unit gate. Fixed it — dropped the
 redundant step — before moving on.
+
+---
+
+## 2026-07-07 — Bespoke skill system + plugin decision
+
+**Delegated.** Analysing the build lifecycle for genuinely repeated, high-risk patterns and proposing the
+smallest justified set of Claude Code dev skills; then drafting the two approved skills —
+`.claude/skills/secure-component/SKILL.md` (pre-flight security checklist for auth/JWT, RBAC, SQL, the MCP
+tool boundary, PII caching, trace export, and `audit_log` writes) and `.claude/skills/shippable-doc/SKILL.md`
+(voice + public-repo safety bar for shippable prose) — plus the RULES.md inventory lines and the
+"evaluated, installed none" plugin record. Also caught, via the skill's own banned-language scan, an
+evaluation-framing word (`graded`) left in the `/journal` command from the earlier environment step and
+reworded it.
+
+**Reviewed / rewrote by hand.** Read both skills properly. `secure-component` is the one I actually care
+about — it's basically our whole list of "things that go wrong" turned into a checklist you run BEFORE
+writing the code, grounded in the real paths (`core/auth`, `core/mcp`, `audit_log`). It names the exact
+traps a model gets wrong by default — stdio MCP with no auth, the `SpanProcessor.on_end` no-op,
+alg-confusion, forwarding the role instead of the token, the session IDOR, the role-in-cache-key leak.
+That's the good stuff, catches it early instead of me finding it after. One thing I did NOT take on trust:
+it asserts specific FastMCP API names (`JWTVerifier`, `get_access_token`) and those drift between versions,
+so I'm flagging that to actually verify when we build step 08, not assume it now. Also noticed the security
+rules now live in three places (CLAUDE.md, RULES.md, this skill) — bit of overlap, I'm ok with it as long as
+they don't drift, they play different roles (contract / short rules / pre-flight checklist). `shippable-doc`
+is lighter, mostly the voice + don't-leak-planning-language bar, that's fine.
+
+**Hallucinations or errors caught.** Nothing I'd call a hallucination, but two real public-repo leaks got
+caught this step and both are worth logging because it's the tooling doing its job. First, the
+`shippable-doc` skill I just wrote actually listed out the banned words in order to ban them — which itself
+trips the grep gate that keeps that kind of language out of the public repo. Reworded it to forbid the
+register without spelling the words out. Second, the same scan turned up a leftover "graded" in the Phase-2
+`/journal` command from earlier — my first scans matched "grading" not the verb, so it slipped through.
+Neutralised that too, separate small commit. So the new skill basically paid for itself on its first run by
+catching a leak. The FastMCP API thing above isn't an error yet, just something I'm not trusting until I see
+it work at step 08.
