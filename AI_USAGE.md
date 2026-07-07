@@ -557,3 +557,31 @@ redaction (6/6 gate; live `[REDACTED_EMAIL]` in a Phoenix span from step 13) are
 
 **Reviewed / rewrote by hand.** _(fill in — every security claim's wording; containment-over-filtering as a
 durable-vs-fashionable judgement; the RFC 8707 beat; role-level-not-record-level honesty.)_
+
+## 2026-07-07 — Adversarial verification: how I validated AI output and caught errors
+
+This is the method I trust most, so it gets its own heading: after AI drafts a step, I run an **independent
+adversarial pass** — a fresh reviewer whose only job is to disprove the claim, plus a *runnable* check — before
+I accept it. Plausible-but-wrong output survives a read; it does not survive a re-run. Three real catches, each
+a bug the code review alone missed and the adversarial pass found:
+
+- **A fuzzy-name typo hid a Critical customer (step 11).** The escalation Skill resolved the customer via the
+  fuzzy `get_customer_profile` but then queried the exact-match-only `get_open_issues` with the raw argument.
+  A misspelled name (`Globx Corporaton`) fuzzy-matched the customer for the profile, found *no* issues, and
+  reported a falsely **Low** risk for a customer who was actually **Critical** — grounded to the real customer
+  id, so the wrong answer *looked* authoritative. Caught by running the misspelled case, not reading the diff.
+  Fixed by resolving identity once and threading the DB-resolved name through every downstream call.
+- **The app→MCP transport was broken (421), masked by how I tested (step 12).** My own report said the chat
+  flow only degraded because of LLM quota. Wrong: the containerized app→MCP call returned **421 Misdirected
+  Request** on every message — FastMCP's DNS-rebinding guard rejected the in-network `Host: mcp:8001`. It was
+  invisible because every test reached MCP via the host-mapped `localhost` — the container→container path was
+  never exercised. The lesson: test the real path, not the convenient one. Fixed narrowly (trust only the
+  internal hostname) and proven from *inside* the app container.
+- **A cherry-picked eval snapshot (step 14).** I committed an all-green **9/9** eval matrix as the deliverable.
+  A re-run showed it was a lucky snapshot (fresh runs land 6/9–8/9) and that the harness was *gating on
+  stochastic model output*. Fixed by splitting deterministic gates (RBAC matrix, LLM-free, reproducible) from
+  the stochastic report (observed pass-rates, informational) — an honest matrix that shows real variance is
+  far more defensible than a fabricated all-green.
+
+The pattern across all three: the AI's output was confident and plausible, the failure was in an *untested
+path or an over-claimed metric*, and the fix came from a runnable adversarial check — never from re-reading.

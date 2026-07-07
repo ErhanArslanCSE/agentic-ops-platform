@@ -6,21 +6,74 @@ answers them in a way that is seamless, secure, and auditable — RBAC enforced 
 boundary, every tool call written to an append-only, tamper-evident audit trail, and the LLM provider swappable between a
 cloud model and a self-hosted endpoint so data residency is a configuration choice.
 
-> **Status: environment bootstrap complete, build in progress.**
-> The Claude Code environment and public-repo hygiene are in place. The application services, domain pack,
-> auth, tools, and eval are being built in subsequent steps. Section content below is filled in as each
-> component lands.
+### Reviewer's five-minute path
+
+Each beat links to **reproducible, deterministic** proof (no model needed):
+
+1. **Audit-as-oracle — proven, not asserted.** Behaviour is verified by querying the append-only audit table,
+   not graded by a second model. `make rbac-check` runs the **15/15** role×tool matrix **LLM-free** and prints
+   the audit rows. (`eval/results/` is the *honest stochastic report*; the deterministic gate is the proof.)
+2. **A worse or injected model cannot escalate privilege.** Authorization is deterministic at the tool
+   boundary. `make rbac-check` shows `sales_user → create_next_action` **DENIED** vs `admin` **ALLOWED** — each
+   a server-side `audit_log` row, independent of anything the model was talked into.
+3. **Restraint, with reasons.** The [WON'T list](#what-i-deliberately-did-not-build) and the
+   [security decline-list](#considered-and-rejected--security-each-with-the-trigger-to-revisit) — each item a
+   reason + the trigger that would justify building it.
+4. **The seam is real, and falsifiable.** `core/` is domain-free, enforced by a CI grep
+   (`grep -ri "acme|customer|issue" core/` → zero hits) in [`.github/workflows/ci.yml`](./.github/workflows/ci.yml);
+   the files a new client swaps are in [`DOMAIN_PACK.md`](./DOMAIN_PACK.md).
+5. **Data residency is one config line.** `LLM_PROVIDER` routes to **Google Gemini** (cloud — a US vendor, not
+   sovereign) or a **self-hosted endpoint you control** (sovereign). See [Data flow & residency](#data-flow--residency).
 
 ## Architecture
 
-_To be documented as the components land: FastAPI app, custom MCP server (the RBAC enforcement point),
-PostgreSQL, Redis, Keycloak, a LiteLLM gateway routing to Google Gemini or a self-hosted Ollama endpoint, and
-OpenTelemetry → Arize Phoenix. An architecture diagram will accompany this section._
+A FastAPI app serves `/chat` + a minimal HTMX UI and runs a **hand-rolled agent loop** (no framework). The
+loop talks to one **LiteLLM gateway** endpoint (which routes to Gemini or a self-hosted model) and dispatches
+tools to a **custom MCP server — the RBAC enforcement point**. The MCP server re-validates the Keycloak JWT
+itself on every call (RS256-pinned), enforces the role check, and writes exactly one `audit_log` row per call.
+Postgres is the durable system of record (relational data + the append-only audit trail); Redis is an
+ephemeral session layer that never holds an authorization decision. OpenTelemetry spans flow to Arize Phoenix
+through a **redacting exporter that scrubs secrets/PII before export**.
+
+```mermaid
+flowchart LR
+  U[Staff browser] -->|HttpOnly cookie / Bearer| APP[FastAPI app<br/>chat + HTMX UI]
+  APP --> LOOP[Hand-rolled agent loop<br/>tool output = UNTRUSTED data]
+  LOOP -->|one gateway endpoint| GW[LiteLLM gateway]
+  GW -->|LLM_PROVIDER=cloud| GEM[Google Gemini<br/>EXTERNAL · US vendor · NOT sovereign]
+  GW -.->|LLM_PROVIDER=local| SELF[Self-hosted OpenAI-compatible<br/>you control · wired, not provisioned]
+  LOOP ==>|forward the TOKEN, not the role| MCP{{MCP server — ENFORCEMENT POINT<br/>re-validate JWT · RBAC check · 1 audit row/call}}
+  MCP --> PG[(PostgreSQL<br/>system of record + append-only audit)]
+  MCP --> RD[(Redis<br/>ephemeral session · never authz)]
+  KC[Keycloak<br/>RS256 JWTs] -.JWKS.-> MCP
+  KC -.JWKS.-> APP
+  APP -->|OTel spans| RED[Redacting exporter<br/>scrub secrets/PII BEFORE export]
+  RED --> PHX[Arize Phoenix]
+```
+
+<!-- If Mermaid doesn't render: browser → app → loop → LiteLLM → Gemini/self-hosted; loop forwards the token
+to the MCP enforcement point (re-validate JWT + RBAC + one audit row/call) → Postgres/Redis; Keycloak signs
+the JWTs (JWKS); OTel spans are redacted before reaching Phoenix. -->
+
+## Data flow & residency
+
+The only external hop is the model call, and it is a deliberate, configurable choice:
+
+- **`LLM_PROVIDER=cloud`** → the LiteLLM gateway calls **Google Gemini**. Data leaves the deployment to a
+  **US model vendor; this is NOT sovereign.** Only the fields a call needs are sent (data minimisation), never
+  whole rows, and the vendor key is confined to the gateway service (never the app/MCP).
+- **`LLM_PROVIDER=local`** → the gateway calls a **self-hosted, OpenAI-compatible endpoint you control**
+  (on-prem / your VPC) — **genuinely sovereign, no third-party GPU.** This route is **wired & ready but not
+  provisioned** in this build (no endpoint stood up); the claim is deployment **portability** — the same code
+  runs sovereign with one config line — not that a specific sovereign deployment is benchmarked here.
+
+Everything else stays inside the compose network: Postgres, Redis, Keycloak, the MCP server, and Phoenix are
+never exposed externally. `LLM_PROVIDER` **is** the data-residency control.
 
 ## Tech stack
 
-The stack the platform is built on — chosen now, wired in as each component lands (see
-[`docs/STATUS.md`](./docs/STATUS.md) for what exists today):
+The stack the platform is built on (see [`docs/STATUS.md`](./docs/STATUS.md) for the component-by-component
+build state):
 
 - **App & UI** — FastAPI, Uvicorn, Jinja2 + HTMX (server-rendered; no SPA, no CSS framework).
 - **LLM gateway** — LiteLLM, routing to Google Gemini (cloud) or a self-hosted OpenAI-compatible endpoint;
@@ -43,6 +96,11 @@ deliberately not built, is recorded in [`docs/adr/`](./docs/adr/).
 
 ## Setup
 
+**What you provide:** just a **`GEMINI_API_KEY`** in `.env` to run the cloud demo live — nothing
+else. The dev-only Keycloak/Postgres/Redis credentials ship in `.env.example`. The self-hosted (sovereign) leg
+needs no key and is evidenced by the committed [`eval/results/`](./eval/results/) matrix + the "wired, not
+provisioned" note, since a self-hosted endpoint won't be stood up at grading time.
+
 1. Copy `.env.example` to `.env` and paste your own model API key (`GEMINI_API_KEY`; swap for another
    vendor's key + model in `litellm/config.yaml` to route the cloud path elsewhere). The key is injected
    **only** into the LiteLLM gateway service — the app never receives it. The internal service credentials
@@ -50,9 +108,9 @@ deliberately not built, is recorded in [`docs/adr/`](./docs/adr/).
    uses a secret manager. `LLM_PROVIDER` selects cloud vs. self-hosted, which is the data-residency control.
 2. `docker compose up` (or `make up`) brings up the local infrastructure — Postgres, Redis, Keycloak, the
    MCP server, the app, and Phoenix — each with a healthcheck, ordered so dependents wait for their
-   dependencies. `make ps` shows the health column. As of this step the app and MCP services expose only a
-   `/health` route; the domain logic lands in later steps. The self-hosted LLM is **not** a local service —
-   it's a remote OpenAI-compatible endpoint (`OLLAMA_BASE_URL`) reached over the network.
+   dependencies. `make ps` shows the health column. Open the app at `http://localhost:8000` (log in with a
+   test user, e.g. `sales` / `sales-dev-throwaway`). The self-hosted LLM is **not** a local service — it's a
+   remote OpenAI-compatible endpoint (`OLLAMA_BASE_URL`) reached over the network.
 
    > **Fresh-volume note.** The Acme `schema.sql`/`seed.sql` are auto-applied by Postgres **only on a fresh
    > data volume** (its `docker-entrypoint-initdb.d` contract). After the schema changes (step 05), apply it
@@ -82,6 +140,27 @@ deliberately not built, is recorded in [`docs/adr/`](./docs/adr/).
 - `make test` connects to Postgres on `localhost:5432` by default. If you remap the host port locally (e.g.
   a `docker-compose.override.yml` publishing `15432`), point it there:
   `APP_DATABASE_URL=postgresql://acme_app:acme_app-dev-throwaway@localhost:15432/acme make test`.
+
+## What I deliberately did not build
+
+Restraint-with-reasons is a first-class signal here — each "won't" is a decision with a revisit trigger, not
+an omission. Beyond the [security decline-list](#considered-and-rejected--security-each-with-the-trigger-to-revisit)
+(content-filtering, OPA, Presidio, record-level authz, full MCP OAuth / RFC 8707) and the eval-framework
+declines in [Trade-offs](#trade-offs):
+
+- **Semantic retrieval (RAG / vector / hybrid / rerank).** The domain is a bounded relational store reached by
+  typed, RBAC-gated tools; a `pg_trgm` trigram match handles typo-tolerant name lookup. Embeddings would add a
+  fuzzy, harder-to-audit path to the same rows. **Trigger:** unstructured corpora (docs/tickets/wikis) not
+  queryable as relational tools. ([ADR-0002](./docs/adr/0002-no-semantic-retrieval.md))
+- **An agent framework (LangGraph / CrewAI / deepagents).** The loop is ~one legible file: send tools,
+  dispatch, append tool output as untrusted data, stop on answer or budget. A framework would obscure the
+  exact place RBAC + audit happen — the part I most need to own. **Trigger:** genuinely multi-agent
+  orchestration. ([ADR-0001](./docs/adr/0001-agent-loop-no-framework.md))
+
+**Redis vs Postgres — why both.** Postgres is the durable **system of record** (relational data + the
+append-only audit trail — losing it loses truth). Redis is an **ephemeral speed layer** for conversation state
+and TTL'd cached reads — losing it loses convenience, never truth, and **never an access-control decision**:
+authorization is always re-derived from a freshly validated JWT, so Redis never holds an authz result.
 
 ## Trade-offs
 

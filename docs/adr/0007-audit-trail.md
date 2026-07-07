@@ -1,7 +1,6 @@
 # ADR-0007 — Audit trail: append-only + tamper-evident, INSERT-only, logs DENIED, doubles as the eval oracle
 
-**Status:** Accepted — decision only; the implementation is not yet in the tree (the repo is at skeleton
-stage). Build status is tracked in the roadmap and status docs.
+**Status:** Accepted — implemented. Per-decision build state is tracked in the status docs.
 
 ## Context
 

@@ -1,7 +1,6 @@
 # ADR-0008 — Evaluation: tiered by determinism, audit-as-oracle gates, LLM-judge informs
 
-**Status:** Accepted — decision only; the implementation is not yet in the tree (the repo is at skeleton
-stage). Build status is tracked in the roadmap and status docs.
+**Status:** Accepted — implemented. Per-decision build state is tracked in the status docs.
 
 ## Context
 
@@ -53,8 +52,8 @@ is wired & ready but not provisioned ([ADR-0004](0004-provider-layer-gateway.md)
   is that summary *quality* is tracked as an advisory signal, not a hard pass/fail.
 - The results are a committed artifact (`eval/results/`) run live on Gemini; the harness is provider-agnostic
   (it talks to the gateway), so re-running on a provisioned self-hosted endpoint would fill the local column.
-- Boundary: the eval runs locally, not as a live CI action; that is a conscious scope choice, not an
-  oversight — wiring it into CI with the full stack is future work.
+- Boundary: the DETERMINISTIC gate runs in CI (stack up, no secret); the STOCHASTIC LLM eval runs locally
+  (it needs a provider key and is informational) — a conscious split, not an oversight.
 
 ---
 

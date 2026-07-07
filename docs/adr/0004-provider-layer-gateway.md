@@ -1,7 +1,6 @@
 # ADR-0004 — Provider layer: a LiteLLM gateway in front of the hand-rolled loop
 
-**Status:** Accepted — decision only; the implementation is not yet in the tree (the repo is at skeleton
-stage). Build status is tracked in the roadmap and status docs.
+**Status:** Accepted — implemented. Per-decision build state is tracked in the status docs.
 
 ## Context
 

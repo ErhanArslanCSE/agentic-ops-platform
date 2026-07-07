@@ -15,9 +15,8 @@ recorded here, and superseded (never silently edited) if it later changes.
 - **Deprecated** — no longer relevant, but not replaced by a specific successor.
 
 **Decision status is not build status.** An **Accepted** ADR records that the decision is made and in force;
-it does not assert the code exists yet. The repository is currently at skeleton stage — these decisions are
-accepted, their implementation is planned. Per-decision build status is tracked in the roadmap and status
-docs.
+it does not assert build state. These decisions are accepted AND implemented; per-decision build state is
+tracked in the status docs.
 
 ## Index
 
