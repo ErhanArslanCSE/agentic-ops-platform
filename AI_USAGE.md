@@ -118,3 +118,48 @@ fix-first / needs-my-call. Reuses the subagent instead of duplicating it, which 
 for, nothing wrong to fix. The only thing worth noting isn't an error, it's the point above: the tiers are a
 discipline not an enforced gate, so it only holds if I actually honour the stops. Writing it down so I don't
 fool myself that it's automatic.
+
+---
+
+## 2026-07-07 — Design-doc set (architecture, ADRs, NFR, requirements)
+
+**Delegated.** Drafting the whole design-doc set as living skeletons: `docs/architecture.md`; the ADR
+template, index, and first eight records (`docs/adr/0001`–`0008`); `docs/nfr.md`; and
+`docs/requirements.md`. Each was distilled from my private planning notes into the shippable-doc voice (not
+copied — no private filenames or numbering carried across), and each ran through the read-only
+`code-reviewer` security / honest-framing lens before I committed it, one doc at a time.
+
+**Reviewed / rewrote by hand.** This set is the spec everything later inherits, so I owned each judgement
+call rather than accepting the draft. The ones that mattered:
+
+- **Provider layer.** I settled that the LiteLLM gateway is authoritative, sitting in front of a
+  still-hand-rolled loop — "no agent framework" holds because LiteLLM is a model gateway, not a framework.
+  That supersedes my earlier "two SDK impls behind an `LLMProvider` protocol" framing; I corrected my
+  private notes to match so they won't conflict again, and had ADR-0004 written exactly that way.
+- **Grounding.** I kept `architecture.md` factual with no "guarantee", and put the softening — *grounded by
+  construction, not a guarantee; an LLM can always fabricate, so the eval asserts groundedness* — in
+  `nfr.md` as a quality attribute with its boundary, which is where the honest scoping belongs.
+- **Audit trail.** I had it pulled out into its own record (ADR-0007) instead of left folded inside the RBAC
+  ADR — it's the most load-bearing invariant and the eval oracle, so it stands alone.
+- **ADR taxonomy.** I set the rule that only a real choice that eliminates an alternative earns an ADR
+  (LiteLLM, no-framework, Phoenix, no-RAG, secrets, audit, eval); routine libraries (psycopg, redis-py,
+  uvicorn) just live in the stack list. That surfaced a missing real decision — the eval stack — which I had
+  written up as ADR-0008 (pytest + DeepEval; Ragas/LangSmith/OpenLLMetry rejected), and I strengthened
+  ADR-0005 to name what Phoenix was chosen over.
+- **5th tool.** I confirmed `update_issue_status(issue_id, status)` for the support write-path — the
+  cleanest, most auditable RBAC contrast, no overlap with the seeded `issue_updates` — with `status`
+  validated against an allowed enum.
+
+**Hallucinations or errors caught.** Two real precision errors, both worth logging:
+
+1. **A cross-doc contradiction on the trace-redaction mechanism.** `architecture.md` and the `CLAUDE.md`
+   contract both said redaction runs "as a span processor" — which is exactly the `SpanProcessor.on_end`
+   pattern my own `secure-component` skill warns against: by `on_end` the span is already ended and
+   read-only, so mutating attributes is a silent no-op and nothing gets redacted, meaning secrets/PII would
+   reach Phoenix. The `code-reviewer` pass over the ADRs caught it against ADR-0005 (which had the correct
+   wrapping-exporter mechanism); I corrected both prose sources.
+2. **A latency overclaim in `nfr.md`.** It claimed turn latency is "bounded by construction" on the strength
+   of the loop's max-iteration cap — but max-iter bounds the number of iterations, not wall-clock, so a slow
+   or stalled provider call would still hang. The real bound is the per-call timeout plus a total wall-clock
+   budget we already decided on. I caught this myself; it was also inconsistent with our own earlier
+   decision, so I tightened the wording to name the actual bound.
