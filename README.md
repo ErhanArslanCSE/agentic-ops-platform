@@ -74,6 +74,9 @@ deliberately not built, is recorded in [`docs/adr/`](./docs/adr/).
 - Install the git hooks: `pre-commit install && pre-commit install --hook-type commit-msg`.
 - `pre-commit run --all-files` runs the same gate CI runs (format, lint, secret scan, conventional-commit
   message check, unit tests). Integration tests run against the live stack via `make test`.
+- `make test` connects to Postgres on `localhost:5432` by default. If you remap the host port locally (e.g.
+  a `docker-compose.override.yml` publishing `15432`), point it there:
+  `APP_DATABASE_URL=postgresql://acme_app:acme_app-dev-throwaway@localhost:15432/acme make test`.
 
 ## Trade-offs
 

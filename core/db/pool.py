@@ -6,6 +6,13 @@ append-only audit table. Every helper takes an SQL string plus a params sequence
 them straight to the driver — values are NEVER interpolated into SQL, so this layer is not an
 injection surface. Callers write static SQL with ``%s`` placeholders and pass values as
 params; nothing here formats a value into a statement.
+
+CONTRACT — read before adding a tool: parameter binding covers **values only**. SQL
+identifiers (table/column names, an ``ORDER BY`` target, a schema) CANNOT be bound as ``%s``
+params. Any future tool that interpolates a caller-influenced identifier into SQL (e.g.
+``f"ORDER BY {col}"``) reintroduces the injection surface this layer otherwise closes. If an
+identifier must vary, use a fixed allowlist or ``psycopg.sql.Identifier`` — never an f-string.
+This safety is a by-review contract; there is no automated check that a caller stayed within it.
 """
 
 from __future__ import annotations
