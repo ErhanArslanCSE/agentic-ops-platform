@@ -1,0 +1,57 @@
+# Architecture Decision Records
+
+One file per non-trivial architectural decision. An ADR records *why* a choice was made and what it costs,
+so a decision can be defended — or revisited — later without re-litigating it from memory.
+
+**When a new architectural decision is made, it gets a new ADR the moment it's made**, not at the end. This
+is the Tier-2 rule from `../../RULES.md`: an architecture fork with real alternatives is decided in the open,
+recorded here, and superseded (never silently edited) if it later changes.
+
+## Status legend
+
+- **Proposed** — drafted, not yet accepted.
+- **Accepted** — in force; the codebase is expected to match it.
+- **Superseded by ADR-XXXX** — replaced; kept for the historical record, not deleted.
+- **Deprecated** — no longer relevant, but not replaced by a specific successor.
+
+**Decision status is not build status.** An **Accepted** ADR records that the decision is made and in force;
+it does not assert the code exists yet. The repository is currently at skeleton stage — these decisions are
+accepted, their implementation is planned. Per-decision build status is tracked in the roadmap and status
+docs.
+
+## Index
+
+| ADR | Title | Status |
+|---|---|---|
+| [0001](0001-agent-loop-no-framework.md) | Agent orchestration: a hand-rolled tool loop, no agent framework | Accepted |
+| [0002](0002-no-semantic-retrieval.md) | No semantic-retrieval layer (RAG / vector / hybrid / rerank) | Accepted |
+| [0003](0003-rbac-enforcement-point.md) | RBAC enforcement point: the MCP server re-validates the JWT | Accepted |
+| [0004](0004-provider-layer-gateway.md) | Provider layer: a LiteLLM gateway in front of the hand-rolled loop | Accepted |
+| [0005](0005-observability-stack.md) | Observability: OpenTelemetry → Phoenix, redaction in the export path | Accepted |
+| [0006](0006-secrets-approach.md) | Secrets: gitignored `.env`, redaction in traces, scanning at commit | Accepted |
+| [0007](0007-audit-trail.md) | Audit trail: immutable, INSERT-only, logs DENIED, doubles as the eval oracle | Accepted |
+
+## Template
+
+Copy this for a new ADR. Keep it short — the value is the reasoning and the rejected alternatives, not length.
+
+```markdown
+# ADR-XXXX — <short imperative title>
+
+**Status:** Proposed | Accepted | Superseded by ADR-YYYY | Deprecated
+
+## Context
+What forces the decision — the requirement, the constraint, the alternatives on the table. Neutral facts.
+
+## Decision
+The choice, in one or two sentences, plus how it is realised. State what was rejected and why.
+
+## Consequences
+What this buys, what it costs, and its boundary — what it does *not* do. Name anything deferred as
+"designed-for, not built" with the condition that would trigger building it.
+```
+
+---
+
+Related: [`../architecture.md`](../architecture.md) (how these decisions fit together), `../../RULES.md`
+(the guardrails they must not cross), `../../CLAUDE.md` (the project contract).

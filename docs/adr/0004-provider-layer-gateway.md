@@ -1,0 +1,49 @@
+# ADR-0004 — Provider layer: a LiteLLM gateway in front of the hand-rolled loop
+
+**Status:** Accepted — decision only; the implementation is not yet in the tree (the repo is at skeleton
+stage). Build status is tracked in the roadmap and status docs.
+
+## Context
+
+The platform has to be provider-agnostic: the same agent must run against a cloud model (Claude) or a
+self-hosted, OpenAI-compatible model, switched by configuration, so the deployment can meet a regulated
+client's data-residency constraint without a code change.
+
+An earlier design put two SDK implementations (the official Anthropic SDK and an OpenAI-compatible SDK)
+behind a hand-written `LLMProvider` protocol inside the application. That works, but it means owning
+provider-routing, per-call token/cost accounting, and retry/fallback in application code for every provider.
+
+## Decision
+
+The application talks to a single LiteLLM gateway endpoint. **LiteLLM is the provider abstraction**: it
+routes to the configured provider (selected by the `LLM_PROVIDER` environment variable), captures per-call
+token and cost, and handles retries/fallback. This supersedes the two-SDK-implementations-behind-a-protocol
+approach.
+
+The agent loop stays hand-rolled ([ADR-0001](0001-agent-loop-no-framework.md)): tool dispatch, the RBAC
+check, the audit write, and the stop condition are all still code I own. **LiteLLM is a model gateway, not an
+agent framework** — it sits in front of the loop and carries the model calls; it does not orchestrate the
+agent. So "no agent framework" (ADR-0001) and "one gateway for all model calls" hold together, not in
+tension.
+
+## Consequences
+
+- Provider switch is a configuration change, not a code change; adding a further provider is gateway config.
+- Token and cost are captured at one place (the gateway), the same way for every provider, which is also
+  where observability reads cost from ([ADR-0005](0005-observability-stack.md)).
+- The `LLM_PROVIDER` flag *is* the data-residency control, and the claim around it is deliberately precise:
+  in cloud mode, data goes to Anthropic (a US model vendor) and is **not** sovereign; in self-hosted mode,
+  data goes to a GPU I control — in this build a rented RunPod GPU, which is itself a third party and **not**
+  sovereign either, standing in for a client-controlled GPU. The claim is deployment **portability** (the
+  same code and model drop into the client's own VPC or on-prem GPU), not an air-gapped demo. Data
+  minimisation applies on top: send only the fields a call needs to any external model, not whole rows.
+- Boundary of the control: routing model calls through a gateway does not weaken authorization. A worse or
+  compromised model cannot escalate privilege, because authorization is deterministic and server-side at the
+  tool boundary ([ADR-0003](0003-rbac-enforcement-point.md)) and is independent of which provider answered.
+- The trade-off accepted: a dependency on the gateway process in the request path. Its failure degrades the
+  chat, not the security guarantees.
+
+---
+
+Related: [ADR-0001](0001-agent-loop-no-framework.md), [ADR-0003](0003-rbac-enforcement-point.md),
+[ADR-0005](0005-observability-stack.md), [`../architecture.md`](../architecture.md) §6.
