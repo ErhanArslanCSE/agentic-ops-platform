@@ -124,10 +124,10 @@ fool myself that it's automatic.
 ## 2026-07-07 — Design-doc set (architecture, ADRs, NFR, requirements)
 
 **Delegated.** Drafting the whole design-doc set as living skeletons: `docs/architecture.md`; the ADR
-template, index, and first eight records (`docs/adr/0001`–`0008`); `docs/nfr.md`; and
-`docs/requirements.md`. Each was distilled from my private planning notes into the shippable-doc voice (not
-copied — no private filenames or numbering carried across), and each ran through the read-only
-`code-reviewer` security / honest-framing lens before I committed it, one doc at a time.
+template, index, and first nine records (`docs/adr/0001`–`0009`); `docs/nfr.md`; and `docs/requirements.md`.
+Each was distilled from my private planning notes into the shippable-doc voice (not copied — no private
+filenames or numbering carried across), and each ran through the read-only `code-reviewer` security /
+honest-framing lens before I committed it, one doc at a time.
 
 **Reviewed / rewrote by hand.** This set is the spec everything later inherits, so I owned each judgement
 call rather than accepting the draft. The ones that mattered:
@@ -149,6 +149,12 @@ call rather than accepting the draft. The ones that mattered:
 - **5th tool.** I confirmed `update_issue_status(issue_id, status)` for the support write-path — the
   cleanest, most auditable RBAC contrast, no overlap with the seeded `issue_updates` — with `status`
   validated against an allowed enum.
+- **Security posture (ADR-0009).** I had the containment-over-content-filtering stance written up as its own
+  record: RBAC at the tool boundary is the structural defence, standalone filtering is declined on OWASP
+  Agentic Top-10 evidence (with the LiteLLM guardrails hook left as the seam to add a scanner later), and I
+  pushed the output side too — model output is untrusted, so the Jinja UI escapes it or an injected
+  `<script>` becomes XSS. Added that as a line in the `secure-component` skill and a note to carry into the
+  UI build step.
 
 **Hallucinations or errors caught.** Two real precision errors, both worth logging:
 
