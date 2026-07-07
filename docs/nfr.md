@@ -1,0 +1,110 @@
+# Non-functional targets
+
+The quality attributes this platform is held to, and — as honestly — the ones it is *designed for but does
+not build* at this stage. This is a living document: each target names what it means, how it is met or
+measured, and its boundary (what it does *not* promise). Where something isn't built yet, it says so.
+
+For the decisions behind these targets, see [`adr/`](adr/); for how the pieces fit, see
+[`architecture.md`](architecture.md).
+
+**Repo state.** The platform is at skeleton stage — none of the components below are in the tree yet. These
+are the targets the build commits to, and the "how it's checked" clauses describe the *intended* verification
+(the eval, audit table, and gateway that will run those checks), not checks running today.
+
+---
+
+## Security
+
+**Target.** Authorization is a deterministic, server-side check at the tool boundary — never decided by the
+agent or by a prompt. The MCP server re-validates the Keycloak JWT itself (RS256 pinned, `exp`/`iss`/`aud`
+checked), derives roles from the token, and enforces the role check before the tool body runs. SQL is
+parameterised only. Secrets live in a gitignored `.env` and are kept out of logs and traces.
+
+**How it's checked.** A prompt-only bypass attempt must fail; the RBAC matrix (including the middle-role
+denials) will be exercised by the eval against the audit table. See [ADR-0003](adr/0003-rbac-enforcement-point.md),
+[ADR-0006](adr/0006-secrets-approach.md).
+
+**Boundary.** RBAC contains *privilege* escalation. It does not by itself guarantee the *integrity* of a
+summary built from injected free-text in the data — a model acting within the caller's own permissions can
+still be steered by malicious tool content. That exposure is acknowledged, not claimed away.
+
+## Auditability
+
+**Target.** One immutable, INSERT-only audit row per tool call — including denied attempts
+(`outcome=DENIED`). Immutability is a database-privilege guarantee (app role INSERT-only; UPDATE/DELETE
+revoked), not an app convention. The trail doubles as the eval oracle.
+
+**How it's checked.** The eval will assert the expected audit rows exist — an allowed call's row, and a
+denied attempt's `DENIED` row — rather than trusting the model's account. See [ADR-0007](adr/0007-audit-trail.md).
+
+**Boundary.** The trail makes tampering *evident* (optionally via a `prev_hash` chain); it is not
+tamper-*proof*, and it is not a real-time alerting system.
+
+## Data residency
+
+**Target.** The deployment can meet a data-residency constraint by configuration alone: the `LLM_PROVIDER`
+flag routes model calls to a cloud provider or a self-hosted one with no code change. Data minimisation
+applies — only the fields a call needs go to any external model, not whole rows.
+
+**Boundary — stated precisely, not overclaimed.** In cloud mode, data goes to Anthropic (a US model vendor)
+and is **not** sovereign. In self-hosted mode, data goes to a GPU I control — in this build a rented RunPod
+GPU, itself a third party and **not** sovereign either, standing in for a client-controlled GPU. The claim is
+deployment **portability** (the same code and model drop into the client's own VPC or on-prem GPU), not an
+air-gapped demo. See [ADR-0004](adr/0004-provider-layer-gateway.md).
+
+## Grounding
+
+**Target.** The agent's only knowledge source is tool output. Answers cite the row-ids they were built from,
+and a not-found result is stated, not invented.
+
+**Boundary — grounded by construction, not a guarantee.** An LLM can always fabricate, so this is a design
+constraint plus a check, not a promise: the agent is given no knowledge source other than the tools, and the
+eval *asserts* groundedness (an answer traces to real rows) rather than trusting the model to be honest.
+Calling it a "guarantee" to anyone would be an overclaim; "grounded by construction, verified by the eval" is
+the defensible statement. Semantic retrieval is deliberately not built ([ADR-0002](adr/0002-no-semantic-retrieval.md)).
+
+## Latency
+
+**Target.** Interactive chat latency, kept bounded by construction. Two limits will bound a turn: a per-call
+timeout on each model/tool call, so a slow or stalled provider fails fast rather than hanging, and a total
+wall-clock budget on the turn. The agent loop's hard maximum-iteration cap bounds the *number* of iterations,
+not time — the timeout and the budget are what bound time. End-to-end time is dominated by the model calls;
+the self-hosted model is honestly slower than the cloud one, which is part of the cloud-vs-local trade-off,
+not a defect to hide.
+
+**How it's measured.** Per-call latency will be recorded on the audit row and in the OpenTelemetry spans;
+the eval's provider matrix will carry it per question.
+
+**Boundary.** There is no hard latency SLO or error budget (see *Production concerns* below).
+
+## Cost
+
+**Target.** Per-call token and cost are captured at the LiteLLM gateway, the same way for every provider, and
+surfaced in observability rather than re-derived. The cloud-vs-local eval matrix will carry a cost column so
+the trade-off is visible.
+
+**Boundary.** Per-token cost is meaningful for the cloud provider; the self-hosted leg's real cost is
+GPU-time, not per-token, so the two are compared honestly, not as like-for-like.
+
+---
+
+## Production concerns — designed for, not built
+
+Named honestly so the gap is a documented decision, not a silent omission. Each carries the condition that
+would trigger building it.
+
+- **SLOs and error budgets.** No formal latency/availability SLO is defined. Trigger: a real service
+  commitment to users, where "interactive enough" has to become a number with an error budget.
+- **Monitoring and alerting.** Traces and structured logs exist; there is no alerting on them (no on-call, no
+  dashboards-with-thresholds). Trigger: an environment where a failure must page someone rather than be found
+  by reading a trace.
+- **A secret manager.** Secrets are a gitignored `.env` plus commit-time scanning; there is no managed secret
+  store with rotation. Trigger: any deployment beyond a single operator, where shared access and rotation
+  make a flat file insufficient. See [ADR-0006](adr/0006-secrets-approach.md).
+- **High availability, horizontal scaling, backup/DR.** The stack is a single-command local bring-up, not a
+  resilient topology. Trigger: production traffic and a durability commitment for the Postgres system of
+  record and its audit trail.
+
+---
+
+Related: [`architecture.md`](architecture.md), [`adr/`](adr/), `../RULES.md`, `../CLAUDE.md`.
