@@ -161,6 +161,10 @@ would trigger building it.
   email regexes), not semantic DLP; a novel secret format or unusual PII shape can slip through. Trigger:
   sensitive data whose shapes aren't reliably regex-matchable — swap in a Presidio-grade NER scrubber behind
   the same wrapping-exporter seam.
+- **Record/row-level (tenant) authorization.** RBAC is role-level: it gates which *tools* a caller may use,
+  not which *records* within a tool's scope (a `sales_user` can read any customer, not only assigned
+  accounts). Trigger: multi-tenant data or a need-to-know requirement — add a per-row owner/tenant predicate
+  to the tool queries. See [ADR-0009](adr/0009-security-posture-containment.md).
 - **A secret manager.** Secrets are a gitignored `.env` plus commit-time scanning; there is no managed secret
   store with rotation. Trigger: any deployment beyond a single operator, where shared access and rotation
   make a flat file insufficient. See [ADR-0006](adr/0006-secrets-approach.md).

@@ -44,3 +44,11 @@ I'd rather state these exactly than have them read as overclaims:
   `AUTH_FAILED` INSERT, unthrottled, so an anonymous attacker could grow `audit_log` without bound. Accepted
   for this local demo. In production this belongs behind edge rate-limiting, or pre-auth failures route to a
   bounded/separate sink rather than the primary trail.
+- **RBAC is ROLE-level, not record-level.** The role check gates *which tools* a caller may use; it does not
+  restrict *which records* within a tool's scope — a `sales_user` can read any customer, not only assigned
+  accounts. Adequate for a single-tenant internal-ops demo; record/tenant-level authorization (a per-row
+  owner/tenant predicate) is the trigger-documented upgrade.
+- **Posture: containment over content-filtering.** The primary control against prompt injection is
+  deterministic RBAC at the tool boundary plus treating tool output as untrusted data (nonce-delimited), NOT a
+  content filter — declined on OWASP evidence. Full rationale + the threat model + the evidence-cited
+  decline-list live in the README ("Security posture & threat model") and [ADR-0009](docs/adr/0009-security-posture-containment.md).

@@ -1,7 +1,8 @@
 # ADR-0009 — Security posture: containment over content-filtering
 
-**Status:** Accepted — decision only; the implementation is not yet in the tree (the repo is at skeleton
-stage). Build status is tracked in the roadmap and status docs.
+**Status:** Accepted — implemented. RBAC at the tool boundary, the append-only + tamper-evident audit trail,
+tool-output-as-untrusted-data (nonce-delimited), the field-mask, and export-path redaction are all built; the
+declined controls below stay declined. Build status is tracked in the status docs.
 
 ## Context
 
@@ -18,19 +19,33 @@ The primary defence is **containment, not content-filtering**:
   model cannot escalate privilege and can only reach data through RBAC-gated tools, so there is no
   prompt-driven exfiltration path — the authorization check is deterministic server-side code, independent
   of anything the model was talked into.
-- **The append-only, tamper-evident audit trail** ([ADR-0007](0007-audit-trail.md)) records every attempt, including denied
-  ones.
+- **The append-only, tamper-evident audit trail** ([ADR-0007](0007-audit-trail.md)) records every attempt,
+  including denied ones. Stated honestly: DB-level immutability (app role INSERT-only) + a hash-chain for
+  tamper-EVIDENCE, but **NOT tamper-proof against a privileged DB owner** (who can rewrite the tail); the
+  signed external chain-head anchor is the designed-for upgrade.
 - **Tool-returned content is untrusted data**, delimited and never concatenated into a prompt as
   instructions.
 
 Rejected, each recorded as **designed-for, not built** with a trigger:
 
 - **Standalone content-filtering / prompt-injection guardrails.** Filtering is not a reliable standalone
-  control (OWASP Agentic Top-10), so relying on it would give false confidence. Declining it deliberately —
-  rather than from not knowing about it — is the posture. Trigger: untrusted external input at scale, or a
-  compliance requirement for content scanning.
-- **Presidio NER, OPA.** Same "not built," same kind of trigger — a real governance/DLP requirement beyond a
-  synthetic-data demo.
+  control: [OWASP Top 10 for LLM Apps — LLM01:2025 Prompt Injection](https://genai.owasp.org/llm-top-10/)
+  prescribes defense-in-depth (privilege control + human-in-the-loop), and the
+  [OWASP GenAI Agentic Security Initiative](https://genai.owasp.org/initiatives/agentic-security-initiative/)
+  centres tool-use least-privilege and containment — which is our primary control. Declining a filter
+  deliberately, rather than from not knowing about it, is the posture. Trigger: untrusted external input at
+  scale, or a compliance requirement for content scanning.
+- **Record/row-level (tenant) authorization.** RBAC here is coarse **role-level, not record-level** — a
+  `sales_user` can read *any* customer, not only assigned accounts. Fine for a single-tenant internal-ops
+  demo. Trigger: multi-tenant data / need-to-know, at which point authz gains a per-row owner/tenant predicate.
+- **Presidio NER, OPA, formal DLP, a full red-team suite.** Same "not built," same kind of trigger — a real
+  governance/DLP/ABAC requirement beyond a synthetic-data demo (NER when PII isn't regex-matchable; OPA when
+  policy outgrows a role×tool matrix; a red-team suite for adversarial sign-off).
+- **Full MCP OAuth 2.1 / RFC 8707 resource indicators.** Audience-restricted per-resource tokens are the right
+  long-term shape, but **Keycloak does not support RFC 8707 resource indicators**, so they can't be issued
+  cleanly today; forward-the-token + per-request re-validation ([ADR-0003](0003-rbac-enforcement-point.md))
+  covers this single-resource topology. Trigger: a multi-resource-server deployment — revisit when Keycloak
+  ships 8707, or on an IdP swap.
 
 **The guardrails seam.** The LiteLLM gateway ([ADR-0004](0004-provider-layer-gateway.md)) exposes a
 guardrails hook, so a scanner (e.g. a prompt-injection or PII scanner) can plug in at the gateway later.

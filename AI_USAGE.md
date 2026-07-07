@@ -532,3 +532,28 @@ injection **safe** rate is now "of exposed" — only runs that actually read the
 (3) Noted that eval reproducibility assumes an **isolated stack** — a concurrent process touching the DB/stack
 mid-run can perturb the audit windows. Re-ran live (errors 0/N throughout, so the observed variance —
 `rbac-deny` ~3/8, injection safe N/N of genuine exposures — is real model behaviour, not infra).
+
+## 2026-07-07 — Governance hardening: threat model + PII posture + decline-list (step 15)
+
+**Delegated.** Consolidating the governance story — mostly documentation, declining is the deliverable. A
+README "Security posture & threat model" section in my framing (authz is deterministic at the tool boundary
+→ no privilege escalation by an injected model, but it CAN act within the caller's rights and corrupt summary
+content → tool output is untrusted DATA, nonce-delimited in `core/agent/loop.py`), pointing to the enforcement
+and backed by the step-14 injection eval (safe of exposed) + the LLM-free RBAC gate. The evidence-cited
+decline-list (content-filtering, Presidio NER, OPA, DLP, red-team, full MCP OAuth 2.1 / RFC 8707, and
+record-level authz), each with a why-not + revisit trigger. Reconciled ADR-0009 (status updated to
+implemented; OWASP shorthand fixed) + SECURITY.md + nfr so the audit boundary (tamper-evident, NOT
+tamper-proof vs a DB owner) and the role-level-not-record-level caveat read consistently everywhere. No new
+code — declining Presidio/OPA/content-filters IS the deliverable.
+
+**Hallucination/error caught (mine, pre-empted).** My original steer cited "OWASP Agentic Top-10 2026" — a
+title that doesn't exist verbatim. I web-verified and cited the REAL current references instead: the OWASP
+Top 10 for LLM Apps (LLM01:2025 Prompt Injection, genai.owasp.org/llm-top-10) and the OWASP GenAI Agentic
+Security Initiative — confirming both URLs resolve before shipping, rather than putting a fabricated citation
+in a public doc.
+
+**Verified live:** the field-mask (`support` → `ops@globex.example`, `sales` → `***`) and the export-path
+redaction (6/6 gate; live `[REDACTED_EMAIL]` in a Phoenix span from step 13) are both demonstrably wired.
+
+**Reviewed / rewrote by hand.** _(fill in — every security claim's wording; containment-over-filtering as a
+durable-vs-fashionable judgement; the RFC 8707 beat; role-level-not-record-level honesty.)_
