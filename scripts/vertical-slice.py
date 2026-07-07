@@ -26,7 +26,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+
+import jwt  # noqa: E402
+
 from core.agent.loop import run_turn  # noqa: E402
+from core.auth.context import CallerContext  # noqa: E402
 from core.db.pool import fetch_all  # noqa: E402
 from core.llm.gateway import LLMGateway  # noqa: E402
 from core.memory.session import SessionStore  # noqa: E402
@@ -64,16 +68,23 @@ async def main() -> None:
         else "Show the open issues for Globex Corporation and summarise the status of the most active one."
     )
     token = get_token(user)
+    # The caller identity comes from the token (unverified decode here is only to build the
+    # CallerContext for the demo; the MCP boundary re-validates the token on every tool call).
+    claims = jwt.decode(token, options={"verify_signature": False})
+    caller = CallerContext(
+        user_id=claims["sub"],
+        roles=frozenset(claims.get("realm_access", {}).get("roles", [])),
+        username=claims.get("preferred_username"),
+    )
     gateway = LLMGateway()
     sessions = SessionStore()
 
     print(f"USER: {user}\nQUESTION: {question}\n")
     result = await run_turn(
         token=token,
+        caller=caller,
         user_message=question,
         session_id="vertical-slice",
-        user_id=user,
-        role=ROLE_OF[user],
         system_prompt=_PROMPT,
         mcp_url=MCP_URL,
         gateway=gateway,
@@ -89,12 +100,12 @@ async def main() -> None:
     print("=== AUDIT ROWS this turn produced ===")
     try:
         for row in fetch_all(
-            "SELECT user_id, role, tool, outcome, grounded_row_ids FROM audit_log "
-            "WHERE user_id = %s ORDER BY id DESC LIMIT 10",
+            "SELECT user_name, role, tool, outcome, grounded_row_ids FROM audit_log "
+            "WHERE user_name = %s ORDER BY id DESC LIMIT 10",
             (user,),
         ):
             print(
-                f"  {row['user_id']}/{row['role']} {row['tool']} -> {row['outcome']} {row['grounded_row_ids']}"
+                f"  {row['user_name']}/{row['role']} {row['tool']} -> {row['outcome']} {row['grounded_row_ids']}"
             )
     except Exception as exc:  # noqa: BLE001 — e.g. the break-the-DB test has Postgres down
         print(f"  (could not read the audit trail: {exc})")

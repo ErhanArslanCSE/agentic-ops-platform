@@ -59,14 +59,35 @@ class LLMGateway:
         )
         # The model is the ROUTE NAME (LLM_PROVIDER); LiteLLM maps it to a concrete model.
         self._model = model or os.environ.get("LLM_PROVIDER", "cloud")
+        self._timeout = timeout
         self._max_retries = max_retries
 
-    def chat(self, messages: list[dict], tool_specs: list[dict] | None = None) -> LLMResponse:
-        """One provider round-trip. Returns the model's text or the tool calls it requested."""
+    def chat(
+        self,
+        messages: list[dict],
+        tool_specs: list[dict] | None = None,
+        *,
+        deadline_s: float | None = None,
+    ) -> LLMResponse:
+        """One provider round-trip. Returns the model's text or the tool calls it requested.
+
+        If ``deadline_s`` is given, each attempt's timeout is capped to the time remaining and
+        retries stop at the deadline — so the call actually aborts near the caller's budget
+        (important because provider quota is precious) rather than retrying past it.
+        """
+        start = time.monotonic()
+
+        def remaining() -> float | None:
+            return None if deadline_s is None else deadline_s - (time.monotonic() - start)
+
         attempt = 0
         while True:
+            left = remaining()
+            if left is not None and left <= 0:
+                raise GatewayError("gateway deadline exceeded before a response")
+            call_timeout = self._timeout if left is None else max(min(self._timeout, left), 1.0)
             try:
-                resp = self._client.chat.completions.create(
+                resp = self._client.with_options(timeout=call_timeout).chat.completions.create(
                     model=self._model,
                     messages=messages,
                     tools=tool_specs or None,
@@ -80,6 +101,11 @@ class LLMGateway:
                         f"gateway call failed after {attempt} attempts: {exc}"
                     ) from exc
                 backoff = min(2**attempt, 8) * 0.5
+                left = remaining()
+                if left is not None:
+                    if left <= 0.5:
+                        raise GatewayError("gateway deadline exceeded during retry") from exc
+                    backoff = min(backoff, left - 0.5)
                 logger.warning(
                     "gateway transient error (%s); retry %d in %.1fs",
                     type(exc).__name__,

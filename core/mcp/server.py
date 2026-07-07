@@ -75,9 +75,9 @@ class KeycloakTokenVerifier(TokenVerifier):
         except Exception:  # noqa: BLE001 — any validation failure is an auth rejection
             _audit_auth_failure()
             return None
-        # Fail closed if the token carries no caller identity — symmetric with the HTTP guard
-        # (core.auth.deps.get_caller). Every audited call must be attributable to a caller.
-        if not (claims.get("preferred_username") or claims.get("sub")):
+        # Fail closed if the token carries no immutable identity (`sub`) — symmetric with the
+        # HTTP guard (core.auth.deps.get_caller). Every audited call must be attributable.
+        if not claims.get("sub"):
             _audit_auth_failure()
             return None
         return AccessToken(
@@ -109,8 +109,11 @@ def _current_caller() -> CallerContext:
     """Build the caller from the already-validated access token (never re-decoded here)."""
     token = get_access_token()
     claims = token.claims if token is not None else {}
-    user_id = claims.get("preferred_username") or claims.get("sub") or ""
-    return CallerContext(user_id=user_id, roles=frozenset(roles_from_claims(claims)))
+    return CallerContext(
+        user_id=claims.get("sub") or "",
+        roles=frozenset(roles_from_claims(claims)),
+        username=claims.get("preferred_username"),
+    )
 
 
 def _audit_role(caller: CallerContext, required: frozenset[str]) -> str | None:
@@ -140,6 +143,7 @@ def _govern(tools: dict[str, Tool], name: str, args: dict[str, Any]) -> dict[str
         with transaction():
             write_audit(
                 user_id=caller.user_id or None,
+                user_name=caller.username,
                 role=role,
                 tool=name,
                 outcome="DENIED",
@@ -153,7 +157,8 @@ def _govern(tools: dict[str, Tool], name: str, args: dict[str, Any]) -> dict[str
             result = spec.fn(caller, **args)
             latency = int((time.monotonic() - start) * 1000)
             write_audit(
-                user_id=caller.user_id,
+                user_id=caller.user_id or None,
+                user_name=caller.username,
                 role=role,
                 tool=name,
                 outcome="ALLOWED",
@@ -166,7 +171,8 @@ def _govern(tools: dict[str, Tool], name: str, args: dict[str, Any]) -> dict[str
         try:
             with transaction():
                 write_audit(
-                    user_id=caller.user_id,
+                    user_id=caller.user_id or None,
+                    user_name=caller.username,
                     role=role,
                     tool=name,
                     outcome="ERROR",

@@ -21,10 +21,16 @@ class AuthorizationError(Exception):
 
 @dataclass(frozen=True, slots=True)
 class CallerContext:
-    """The validated caller: their identity and the roles carried by the token."""
+    """The validated caller: their identity and the roles carried by the token.
+
+    `user_id` is the IMMUTABLE Keycloak `sub` (used as the audit/session identity key — a
+    username can be renamed or reused, which would collide identities). `username` is the
+    `preferred_username`, a human-readable display label only, never an identity key.
+    """
 
     user_id: str
     roles: frozenset[str]
+    username: str | None = None
 
     def has_any(self, *required: str) -> bool:
         return bool(self.roles.intersection(required))

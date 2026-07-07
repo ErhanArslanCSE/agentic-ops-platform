@@ -12,7 +12,9 @@ pytestmark = pytest.mark.unit
 def _row(id_, prev_hash, **over):
     base = {
         "id": id_,
-        "user_id": "sales",
+        "ts": f"2026-07-07T00:00:{id_:02d}+00:00",
+        "user_id": "sub-sales",
+        "user_name": "sales",
         "role": "sales_user",
         "tool": "get_customer_profile",
         "args_hash": "abc",

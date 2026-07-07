@@ -20,7 +20,7 @@ from core.db.pool import fetch_all
 
 def main() -> None:
     rows = fetch_all(
-        "SELECT id, user_id, role, tool, args_hash, grounded_row_ids, outcome, prev_hash "
+        "SELECT id, ts, user_id, user_name, role, tool, args_hash, grounded_row_ids, outcome, prev_hash "
         "FROM audit_log ORDER BY id"
     )
     ok, broken_id = verify_chain(rows)

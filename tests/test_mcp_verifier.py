@@ -71,6 +71,7 @@ def _claims(**over):
         "azp": AUDIENCE,
         "iat": now,
         "exp": now + 300,
+        "sub": "sub-sales",
         "preferred_username": "sales",
         "realm_access": {"roles": ["sales_user"]},
     }

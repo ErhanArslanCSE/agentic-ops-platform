@@ -146,13 +146,15 @@ def create_next_action(caller: CallerContext, issue_id: int, action: str) -> Too
     issue = fetch_one("SELECT 1 FROM issues WHERE id = %s", (issue_id,))
     if issue is None:
         return ToolResult(found=False, data={"issue_id": issue_id}, error="no such issue")
+    # Stamp the human-readable username (display), not the opaque sub identity key.
+    created_by = caller.username or caller.user_id
     rows = execute(
         "INSERT INTO next_actions (issue_id, action, created_by) VALUES (%s, %s, %s) RETURNING id",
-        (issue_id, action, caller.user_id),
+        (issue_id, action, created_by),
     )
     new_id = rows[0]["id"]
     return ToolResult(
-        data={"id": new_id, "issue_id": issue_id, "action": action, "created_by": caller.user_id},
+        data={"id": new_id, "issue_id": issue_id, "action": action, "created_by": created_by},
         row_ids={"issues": [issue_id], "next_actions": [new_id]},
     )
 

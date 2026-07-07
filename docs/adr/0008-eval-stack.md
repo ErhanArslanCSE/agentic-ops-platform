@@ -19,7 +19,7 @@ Tier the eval by how deterministic each layer is:
 
 - **Layer 0 — deterministic, gating.** A plain `pytest` eval (5–10 questions) whose hard assertions are
   deterministic: the correct tool was selected, and RBAC was respected — both proven by querying the
-  immutable audit table ([ADR-0007](0007-audit-trail.md)), the audit-as-oracle. No LLM judge here.
+  append-only audit table ([ADR-0007](0007-audit-trail.md)), the audit-as-oracle. No LLM judge here.
 - **Layer 1 — deterministic, gating.** DeepEval **Tool Correctness** — a set comparison of expected vs actual
   tool calls, deterministic and safe to gate.
 - **Layer 2 — stochastic, non-gating.** DeepEval **G-Eval** LLM-judge for escalation-summary quality, run

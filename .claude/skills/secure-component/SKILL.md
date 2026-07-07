@@ -6,7 +6,7 @@ description: >-
   customer/PII data, exports traces or logs, or writes to the audit_log table. Applies this project's
   non-negotiable security invariants (RULES.md, CLAUDE.md) as a pre-flight checklist before the code is
   written: JWT re-validation and RS256 pinning, RBAC at the MCP tool boundary, parameterised SQL, audit
-  immutability, redaction-before-export, and treating tool output as untrusted data.
+  append-only + tamper-evidence, redaction-before-export, and treating tool output as untrusted data.
 ---
 
 # Secure component pre-flight
@@ -45,11 +45,17 @@ impasse rule) rather than shipping a weaker invariant.
 - The app DB role is least-privilege — not owner or superuser.
 
 ## Audit trail — `audit_log`
-- One INSERT per tool call, `outcome` in `ALLOWED | DENIED | ERROR`. `ERROR` is real: emit it on tool/LLM
-  failure, don't leave it decorative.
-- Capture `user_id`, `role`, `tool`, `args_hash`, `grounded_row_ids`, `latency_ms` (optional `prev_hash`).
-- The app DB role has **INSERT only** on `audit_log`; UPDATE/DELETE are revoked. Never write code that could
-  mutate an audit row.
+- One INSERT per tool call, `outcome` in `ALLOWED | DENIED | ERROR | AUTH_FAILED`. `ERROR` is real: emit it on
+  tool/LLM failure, don't leave it decorative.
+- Capture `user_id` (immutable Keycloak `sub` — the identity key), `user_name` (`preferred_username`, display
+  only), `role`, `tool`, `args_hash`, `grounded_row_ids`, `latency_ms`, `prev_hash`. Never key identity on a
+  mutable/reusable username.
+- The app DB role has **INSERT + SELECT only** on `audit_log`; UPDATE/DELETE/TRUNCATE are revoked. Never write
+  code that could mutate an audit row.
+- The trail is **tamper-EVIDENT, not tamper-proof**: the `prev_hash` + chained-`ts` chain surfaces a
+  single-row edit, but a privileged DB owner can rewrite the whole tail, TRUNCATE trailing rows, or forge
+  timestamps. Do NOT write "immutable/tamper-proof" against a DBA — the honest claim is app-role
+  immutability + content tamper-evidence, with a signed external anchor as the designed-for upgrade.
 
 ## Data / caching / PII
 - Any Redis cache of a role-masked read must put the caller's role (or mask profile) **in the key**, or

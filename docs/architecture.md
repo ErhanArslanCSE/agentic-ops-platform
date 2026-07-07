@@ -15,7 +15,7 @@ Status legend used below:
 A provider-agnostic agentic platform for regulated enterprises, first instantiated for a single client,
 Acme Operations. Internal staff (sales, support, ops) ask operational questions across customer and issue
 data; the assistant answers by selecting and calling typed tools, and every call is authorized server-side
-and written to an immutable audit trail.
+and written to an append-only, tamper-evident audit trail.
 
 Two design intents shape everything here:
 - The domain is a **swappable pack**, not welded into the core. Schema, seed data, tool bindings, roles, and
@@ -69,7 +69,7 @@ A user question flows through the system like this:
    against Postgres; denied calls return an authorization error the agent surfaces.
 5. **Audit.** Every tool call — allowed or denied — writes exactly one INSERT-only row to the audit trail:
    caller, role, tool, a hash of the arguments, the grounded row-ids, the outcome (including `DENIED`),
-   latency, and timestamp. Immutability is enforced at the database, not by convention: the application DB
+   latency, and timestamp. App-role immutability is enforced at the database, not by convention: the application DB
    role is granted INSERT only, with UPDATE and DELETE revoked on the audit table, so the guarantee survives
    an application bug or compromise. An optional `prev_hash` chain makes tampering evident.
 6. **Answer.** The model composes a final answer grounded in the tool output, citing the row-ids it was

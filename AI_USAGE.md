@@ -341,3 +341,23 @@ the honest self-hosted-sovereignty reframe.)_
 **Hallucinations or errors caught.** _(fill in — e.g. the ruff-strips-newly-added-import trap that only the
 live path catches; the break-the-DB behaviour degrading via the wall-clock budget rather than a clean
 tool-failure message.)_
+
+## 2026-07-07 — Step 09 hardening (audit honesty + identity + loop deadline)
+
+**Delegated.** Folding in an adversarial-review pass: (1) corrected the "immutable" overclaim everywhere
+(CLAUDE.md §4, README, nfr, ADR-0007, SECURITY, STATUS, schema, core/audit docstrings, the secure-component
+skill) to "app-role immutability + content tamper-EVIDENCE, NOT tamper-proof against a DB owner", naming the
+attacks a superuser still has (tail-rewrite, tail-truncation, timestamp forgery) and the external-anchor/WORM
+upgrade that would close them; (2) added `ts` to the chained fields so in-chain timestamp forgery breaks the
+chain (verified live), and documented the READ COMMITTED dependency of the advisory-lock serialization; (3)
+switched the session + audit identity key from the mutable `preferred_username` to the immutable `sub` —
+added `user_name` (display) to `audit_log` + `CallerContext`, threaded through the boundary/tools/loop, and
+repointed the eval/matrix to query by `user_name`; plus threaded the loop's remaining deadline into the
+gateway so a timed-out provider call aborts instead of burning quota, and made `run_turn` take a
+`CallerContext` so identity can't come from a request body. Verified: 52 unit + 32 integration green, chain
+intact + ts-forgery break, audit rows show sub/user_name split.
+
+**Reviewed / rewrote by hand.** _(fill in — the honest audit-boundary framing; sub-not-username as the
+identity key; the chain still can't stop a DB owner.)_
+
+**Hallucinations or errors caught.** _(fill in.)_

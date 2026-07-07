@@ -18,7 +18,7 @@ The primary defence is **containment, not content-filtering**:
   model cannot escalate privilege and can only reach data through RBAC-gated tools, so there is no
   prompt-driven exfiltration path — the authorization check is deterministic server-side code, independent
   of anything the model was talked into.
-- **The immutable audit trail** ([ADR-0007](0007-audit-trail.md)) records every attempt, including denied
+- **The append-only, tamper-evident audit trail** ([ADR-0007](0007-audit-trail.md)) records every attempt, including denied
   ones.
 - **Tool-returned content is untrusted data**, delimited and never concatenated into a prompt as
   instructions.

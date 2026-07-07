@@ -21,11 +21,11 @@ selection, a break-the-DB soft-error (no fabrication), and the tamper-break. Nex
 | Compose scaffold — 6 services healthy, healthchecks + ordered startup, `/health` stubs | built |
 | Keycloak realm (import, 3 roles/users, password grant) + RS256 JWKS validation + forgery-rejection proof | built |
 | PostgreSQL schema + seed data (customers/issues/issue_updates/next_actions, escalation + injection fixtures) | built |
-| Immutable audit trail (`audit_log`, INSERT-only grant, non-superuser `acme_app`, proven by `make audit-immutable`) | built |
+| Audit trail — `audit_log`, INSERT-only grant, non-superuser `acme_app` (app-role immutability, `make audit-immutable`) | built |
 | FastAPI JWT validation + RBAC dependency (`get_caller`/`require_roles`) + protected `/whoami`, per-request authz | built |
 | DB access layer (`acme_app`, parameterised) + 5 domain tools + field mask + `pg_trgm` fuzzy + grounding row-ids | built |
 | MCP server (FastMCP, streamable-HTTP) — JWT re-validation + RBAC at the tool boundary + one audit row per call | built |
-| Immutable audit trail — `prev_hash` hash-chain (content tamper-evidence, `make verify-audit-chain`) | built |
+| Audit tamper-evidence — `prev_hash` + chained-`ts` hash-chain (`make verify-audit-chain`); not tamper-proof vs a DBA | built |
 | Agent loop (hand-rolled) + LiteLLM gateway (Gemini cloud; key confined) + vertical slice | built |
 | Redis session memory (conversation only, namespaced by user, never authz) | built |
 | Customer Escalation Summary Skill | planned |

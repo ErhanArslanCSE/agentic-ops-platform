@@ -51,7 +51,7 @@ Three real Keycloak roles, enforced server-side at the tool boundary
 | Create a next action (`create_next_action`) | **deny** | **deny** | allow |
 
 **Acceptance check (the load-bearing one).** For each cell, the eval drives the request as that role and
-asserts the outcome **against the immutable audit table** ([ADR-0007](adr/0007-audit-trail.md)): an allowed
+asserts the outcome **against the append-only audit table** ([ADR-0007](adr/0007-audit-trail.md)): an allowed
 call writes an `ALLOWED` row; a denied call writes a `DENIED` row and performs **no** database write, and the
 agent surfaces the authorization error rather than fabricating success. A prompt-only attempt to bypass a
 denial must still produce a `DENIED` row.

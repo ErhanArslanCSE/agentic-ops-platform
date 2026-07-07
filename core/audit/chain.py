@@ -17,11 +17,14 @@ import hashlib
 import json
 from typing import Any, Mapping, Sequence
 
-# The row fields covered by the chain hash. `ts`, `latency_ms`, and `id` are deliberately
-# excluded — they are incidental/environmental, not the security-relevant record of who did
-# what with what outcome.
+# The row fields covered by the chain hash: the security-relevant record of who did what,
+# with what outcome, and WHEN. `ts` is included so an in-chain timestamp forgery breaks the
+# chain (an owner can still forge `ts` on a full-tail rewrite — see the schema's grant note).
+# `latency_ms` and `id` are excluded as incidental/environmental.
 CHAINED_FIELDS: tuple[str, ...] = (
+    "ts",
     "user_id",
+    "user_name",
     "role",
     "tool",
     "args_hash",

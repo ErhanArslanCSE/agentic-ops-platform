@@ -32,11 +32,14 @@ I'd rather state these exactly than have them read as overclaims:
   rejected by the MCP layer's input validation *before* it reaches the authorization chokepoint, so it
   creates **no** audit row — and also causes **no** data mutation. It is a rejected malformed request, not an
   un-audited authorization decision.
-- **Audit immutability and tamper-evidence (both built).** (1) Immutability is the database privilege model —
-  the app role has `INSERT` only on `audit_log`, with `UPDATE`/`DELETE`/`TRUNCATE` revoked (verified by `make
-  audit-immutable`). (2) A `prev_hash` SHA-256 hash-chain makes a privileged DBA's edit of a past row evident
-  (`make verify-audit-chain`). Neither guarantees write-time content authenticity — the app supplies the row
-  fields, so the chain makes later tampering evident, not the original write truthful.
+- **Audit: tamper-EVIDENT, not tamper-proof.** Two layers, both built. (1) The app role has `INSERT`+`SELECT`
+  only on `audit_log`, with `UPDATE`/`DELETE`/`TRUNCATE` revoked (verified by `make audit-immutable`). (2) A
+  `prev_hash` + chained-`ts` hash-chain makes editing any one row evident, since hiding it forces a full-tail
+  rewrite (`make verify-audit-chain`). A **privileged DB owner/superuser defeats both** — it can rewrite the
+  whole tail, silently TRUNCATE/DELETE trailing rows (no external length anchor), or forge timestamps; and
+  write-time content authenticity isn't guaranteed (the app supplies the fields). The designed-for upgrade
+  that closes the owner attacks is a **signed external chain-head anchor / WORM export** the DB owner doesn't
+  control. We do not claim "immutable" or "tamper-proof" against a DBA.
 - **`AUTH_FAILED` write amplification (accepted here).** Each unauthenticated/forged bearer triggers one
   `AUTH_FAILED` INSERT, unthrottled, so an anonymous attacker could grow `audit_log` without bound. Accepted
   for this local demo. In production this belongs behind edge rate-limiting, or pre-auth failures route to a

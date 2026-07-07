@@ -27,6 +27,7 @@ from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 
 from core.audit.writer import write_audit
+from core.auth.context import CallerContext
 from core.db.pool import transaction
 from core.llm.gateway import LLMGateway
 from core.memory.session import SessionStore
@@ -96,11 +97,18 @@ def _assistant_message(resp) -> dict:
     }
 
 
-def _audit_loop_error(user_id: str, role: str | None, reason: str) -> None:
+def _audit_loop_error(caller: CallerContext, reason: str) -> None:
     """Record a loop-level failure (budget/iteration/gateway) as an audit ERROR row."""
+    role = sorted(caller.roles)[0] if caller.roles else None
     try:
         with transaction():
-            write_audit(user_id=user_id, role=role, tool="<agent_loop>", outcome="ERROR")
+            write_audit(
+                user_id=caller.user_id,
+                user_name=caller.username,
+                role=role,
+                tool="<agent_loop>",
+                outcome="ERROR",
+            )
     except Exception:  # noqa: BLE001
         logger.error("failed to audit an agent-loop error (%s)", reason, exc_info=True)
 
@@ -108,10 +116,9 @@ def _audit_loop_error(user_id: str, role: str | None, reason: str) -> None:
 async def run_turn(
     *,
     token: str,
+    caller: CallerContext,
     user_message: str,
     session_id: str,
-    user_id: str,
-    role: str | None,
     system_prompt: str,
     mcp_url: str,
     gateway: LLMGateway,
@@ -119,6 +126,9 @@ async def run_turn(
     max_iters: int = 6,
     wall_clock_budget_s: float = 60.0,
 ) -> AgentResult:
+    # Identity comes ONLY from the validated CallerContext (get_caller), never a request body,
+    # so the session namespace and audit attribution can't be spoofed by the client.
+    user_id = caller.user_id
     start = time.monotonic()
     nonce = secrets.token_hex(8)  # per-turn; frames untrusted tool output un-forgeably
     history = session_store.load(user_id, session_id)
@@ -134,7 +144,7 @@ async def run_turn(
         return wall_clock_budget_s - (time.monotonic() - start)
 
     def soft(answer: str, reason: str) -> AgentResult:
-        _audit_loop_error(user_id, role, reason)
+        _audit_loop_error(caller, reason)
         return AgentResult(
             answer=answer, grounded_row_ids=grounded, tool_trace=trace, soft_error=True
         )
@@ -156,9 +166,14 @@ async def run_turn(
                         "Sorry — that took too long to answer. Please try again.", "wall_clock"
                     )
                 try:
+                    # Thread the remaining budget into the gateway so the underlying provider
+                    # call aborts near the deadline (not an orphaned thread burning quota after
+                    # wait_for gives up). Outer wait_for aligns with the inner deadline. The only
+                    # residual slack is the small per-call floor below when <1s of budget is left.
+                    budget = max(remaining(), 1.0)
                     resp = await asyncio.wait_for(
-                        asyncio.to_thread(gateway.chat, messages, tool_specs),
-                        timeout=max(remaining(), 1.0),
+                        asyncio.to_thread(gateway.chat, messages, tool_specs, deadline_s=budget),
+                        timeout=budget,
                     )
                 except asyncio.TimeoutError:
                     return soft(

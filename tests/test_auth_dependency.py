@@ -84,6 +84,7 @@ def _make_token(
         "azp": AUDIENCE,
         "iat": now,
         "exp": now + exp_delta,
+        "sub": f"sub-{username}",
         "preferred_username": username,
         "realm_access": {"roles": roles},
     }
@@ -157,7 +158,8 @@ def test_whoami_valid_token_per_role(client, private_key, role):
     resp = client.get("/whoami", headers=_bearer(token))
     assert resp.status_code == 200
     body = resp.json()
-    assert body["user_id"] == f"{role}-user"
+    assert body["user_id"] == f"sub-{role}-user"  # immutable sub is the identity
+    assert body["username"] == f"{role}-user"  # preferred_username is the display label
     assert role in body["roles"]
 
 

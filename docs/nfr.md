@@ -30,18 +30,21 @@ still be steered by malicious tool content. That exposure is acknowledged, not c
 
 ## Auditability
 
-**Target.** One immutable, INSERT-only audit row per tool call — including denied attempts
-(`outcome=DENIED`). Immutability is a database-privilege guarantee (app role INSERT-only; UPDATE/DELETE
+**Target.** One append-only, INSERT-only audit row per tool call — including denied attempts
+(`outcome=DENIED`). App-role immutability is a database-privilege guarantee (app role INSERT-only; UPDATE/DELETE
 revoked), not an app convention. The trail doubles as the eval oracle.
 
 **How it's checked.** The eval will assert the expected audit rows exist — an allowed call's row, and a
 denied attempt's `DENIED` row — rather than trusting the model's account. See [ADR-0007](adr/0007-audit-trail.md).
 
-**Boundary.** Two layers, both built. (1) **Immutable-after-write** — once written, the app role cannot alter
-or delete a row (`make audit-immutable`). (2) **Content tamper-evidence** — a `prev_hash` SHA-256 hash-chain
-makes a privileged DBA's edit of a past row evident (`make verify-audit-chain`). Not guaranteed: *content
-authenticity at write time* (the app supplies `user_id`/`role`, so a compromised app could insert a spoofed
-row — the chain makes later tampering evident, not the original write truthful), and real-time alerting.
+**Boundary — precise, not "immutable/tamper-proof".** Two layers, both built. (1) **Immutable-after-write for
+the app role** — once written, the app role cannot UPDATE/DELETE/TRUNCATE a row (`make audit-immutable`).
+(2) **Content tamper-evidence** — a `prev_hash` + chained-`ts` hash-chain makes editing any single row
+evident, since hiding it forces a full-tail rewrite (`make verify-audit-chain`). A **privileged DB
+owner/superuser defeats both**: it can rewrite the whole tail, silently TRUNCATE/DELETE trailing rows
+(nothing anchors the chain length), or forge timestamps on a rewrite. Also not guaranteed: write-time content
+*authenticity* (the app supplies the fields). Closing the owner attacks needs a **signed external chain-head
+anchor / WORM export the DB owner doesn't control** — designed-for, not built. Also not a real-time alerter.
 
 ## Data residency
 

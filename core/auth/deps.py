@@ -76,12 +76,16 @@ def get_caller(
     # `algorithms`, so it can't happen here; if it ever did we let it surface as a 500
     # rather than mask a config bug as an auth-shaped 401.
 
-    # A validly-signed token must still carry a caller identity — otherwise step 08 would
-    # write an audit row with an empty caller. Fail closed rather than default to "".
-    user_id = claims.get("preferred_username") or claims.get("sub")
+    # Identity key is the IMMUTABLE `sub` (a username can be renamed/reused); a validly-signed
+    # token without it is rejected rather than defaulting to an unattributable caller.
+    user_id = claims.get("sub")
     if not user_id:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "token missing caller identity")
-    return CallerContext(user_id=user_id, roles=frozenset(roles_from_claims(claims)))
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "token missing caller identity (sub)")
+    return CallerContext(
+        user_id=user_id,
+        roles=frozenset(roles_from_claims(claims)),
+        username=claims.get("preferred_username"),
+    )
 
 
 def require_roles(*required: str):

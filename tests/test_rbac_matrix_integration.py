@@ -77,10 +77,11 @@ async def _call(token: str, tool: str, args: dict):
         return await client.call_tool(tool, args, raise_on_error=False)
 
 
-def _audit_exists(user_id: str, tool: str, outcome: str) -> bool:
+def _audit_exists(user_name: str, tool: str, outcome: str) -> bool:
+    # user_id is now the immutable (random) sub; query by user_name, the deterministic label.
     rows = fetch_all(
-        "SELECT 1 FROM audit_log WHERE user_id = %s AND tool = %s AND outcome = %s LIMIT 1",
-        (user_id, tool, outcome),
+        "SELECT 1 FROM audit_log WHERE user_name = %s AND tool = %s AND outcome = %s LIMIT 1",
+        (user_name, tool, outcome),
     )
     return bool(rows)
 

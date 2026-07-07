@@ -75,8 +75,11 @@ documentation must be defensible line by line against what the code actually doe
 - **One INSERT-only row per tool call**, recording at minimum: caller, role, tool name, a hash of the
   arguments, the grounded row-ids the answer was built from, the outcome (**including `DENIED`**), latency,
   and timestamp.
-- It is **genuinely immutable**: the application DB role is granted INSERT only, with UPDATE/DELETE revoked
-  on the audit table. An optional `prev_hash` chain makes tampering evident.
+- It is **append-only and tamper-EVIDENT — not tamper-proof against a DB owner.** The application DB role is
+  granted INSERT only, with UPDATE/DELETE/TRUNCATE revoked (verified), and a `prev_hash` + chained-`ts`
+  hash-chain makes editing any one row evident. A privileged DB owner can still rewrite the whole tail,
+  truncate trailing rows, or forge timestamps; closing that needs a signed external anchor (designed-for, not
+  built). Do not claim "immutable/tamper-proof" against a DBA.
 - The trail **doubles as the eval oracle.** RBAC and tool-selection behaviour are *proven by querying the
   audit table*, not asserted by the model. Denied attempts are logged and the eval asserts the denied row
   exists.

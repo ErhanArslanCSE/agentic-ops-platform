@@ -38,5 +38,5 @@ def health() -> dict[str, str]:
 
 @app.get("/whoami")
 def whoami(caller: CallerContext = Depends(get_caller)) -> dict[str, object]:
-    """Protected: echo the validated caller's identity and roles."""
-    return {"user_id": caller.user_id, "roles": sorted(caller.roles)}
+    """Protected: echo the validated caller's identity (immutable sub), display name, roles."""
+    return {"user_id": caller.user_id, "username": caller.username, "roles": sorted(caller.roles)}

@@ -3,7 +3,7 @@
 A portable, provider-agnostic agentic assistant for regulated enterprises, first instantiated for a client,
 **Acme Operations**. Internal staff ask operational questions across customer and issue data; the assistant
 answers them in a way that is seamless, secure, and auditable — RBAC enforced server-side at a custom tool
-boundary, every tool call written to an immutable audit trail, and the LLM provider swappable between a
+boundary, every tool call written to an append-only, tamper-evident audit trail, and the LLM provider swappable between a
 cloud model and a self-hosted endpoint so data residency is a configuration choice.
 
 > **Status: environment bootstrap complete, build in progress.**
@@ -35,7 +35,7 @@ The stack the platform is built on — chosen now, wired in as each component la
 - **Dev tooling** — `ruff`, `black`, `pre-commit`, `gitleaks`.
 
 Why the load-bearing choices were made — the LiteLLM gateway, no agent framework, Phoenix over hosted
-tracing, no RAG, containment over content-filtering, the immutable audit trail, the eval stack — and what was
+tracing, no RAG, containment over content-filtering, the tamper-evident audit trail, the eval stack — and what was
 deliberately not built, is recorded in [`docs/adr/`](./docs/adr/).
 
 ## Setup
