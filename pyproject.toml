@@ -24,6 +24,10 @@ dependencies = [
     "openai>=1.60,<2",
     # Redis client for ephemeral conversation/session memory (never authz).
     "redis>=5.2,<6",
+    # Server-rendered UI: Jinja templates (autoescape ON) + form parsing. HTMX is vendored as
+    # a static file (app/static/htmx.min.js), so there is no JS build step or CDN dependency.
+    "jinja2>=3.1,<4",
+    "python-multipart>=0.0.9,<0.1",
 ]
 
 [dependency-groups]

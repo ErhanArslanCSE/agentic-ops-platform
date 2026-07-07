@@ -28,6 +28,22 @@ denials) will be exercised by the eval against the audit table. See [ADR-0003](a
 summary built from injected free-text in the data — a model acting within the caller's own permissions can
 still be steered by malicious tool content. That exposure is acknowledged, not claimed away.
 
+**UI and session security (the `/chat` API + the minimal UI).** Identity/roles always come from the validated
+token (`get_caller` / the cookie), never a request body. Both surfaces validate through the SAME authority
+(`caller_from_token` → the RS256-pinned validator). The UI token is an **HttpOnly, SameSite=Strict** cookie —
+HttpOnly so XSS cannot read it, SameSite=Strict so cross-site POSTs don't carry it; an expired cookie drops to
+a clean re-login, never a hang. The `Secure` flag is env-gated (`COOKIE_SECURE`, default off for the local
+http demo); trigger to set `COOKIE_SECURE=true`: any deployment served over TLS (i.e. every real one). Model output *and* tool/DB content are rendered with Jinja **autoescape on**
+(never `|safe`), so an injected `<script>` is inert text. The **session IDOR** is closed two ways: Redis keys
+namespaced by the immutable `sub`, plus an owner stamp asserted on load (mismatch → 403, audited).
+
+**CSRF posture — a deliberate decision, not an omission.** No separate CSRF token is used for this demo, and
+that is defensible: (1) `SameSite=Strict` already blocks the cross-site POST that CSRF needs; (2) every
+state-changing action still goes agent → MCP → **deterministic RBAC at the tool boundary**, so even a
+hypothetical forged request is authorization-gated and cannot escalate — the worst case is an action the
+caller was *already* entitled to. Trigger to add a CSRF token (double-submit / synchroniser): a real
+multi-user deployment, or relaxing the cookie's SameSite for a cross-site embedding.
+
 ## Auditability
 
 **Target.** One append-only, INSERT-only audit row per tool call — including denied attempts

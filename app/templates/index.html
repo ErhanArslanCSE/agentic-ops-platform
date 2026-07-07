@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Acme Operations Assistant</title>
+  <script src="/static/htmx.min.js"></script>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font-family: system-ui, sans-serif; max-width: 780px; margin: 1.5rem auto; padding: 0 1rem; line-height: 1.45; }
+    header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid #8884; padding-bottom: .5rem; }
+    .role { font-size: .85rem; }
+    .role code { background: #8882; padding: .1rem .35rem; border-radius: .25rem; }
+    form.chat { display: flex; gap: .5rem; margin: 1rem 0; }
+    form.chat input[type=text] { flex: 1; padding: .5rem; }
+    button { padding: .5rem .9rem; cursor: pointer; }
+    .msg { border: 1px solid #8884; border-radius: .4rem; padding: .6rem .8rem; margin: .8rem 0; }
+    .msg .q { font-weight: 600; margin-bottom: .4rem; }
+    .answer { white-space: pre-wrap; }
+    .soft { color: #b26a00; }
+    .denied { color: #c0392b; font-weight: 600; }
+    .trace { font-size: .82rem; margin-top: .6rem; border-top: 1px dashed #8884; padding-top: .4rem; }
+    .trace ol { margin: .3rem 0; padding-left: 1.2rem; }
+    .out-ALLOWED { color: #1e7d34; font-weight: 600; }
+    .out-DENIED, .out-error, .out-ERROR { color: #c0392b; font-weight: 600; }
+    .grounded { color: #555; }
+    .login { border: 1px solid #8884; border-radius: .4rem; padding: 1rem; }
+    .login label { display: block; margin: .5rem 0 .15rem; font-size: .9rem; }
+    .login input, .login textarea { width: 100%; padding: .45rem; box-sizing: border-box; }
+    .hint { font-size: .8rem; color: #666; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>Acme Operations Assistant</strong>
+    {% if caller %}
+      <span class="role">
+        <code>{{ caller.username }}</code>
+        roles: {% for r in caller.roles|sort %}<code>{{ r }}</code> {% endfor %}
+        <form method="post" action="/ui/logout" style="display:inline">
+          <button type="submit">Log out</button>
+        </form>
+      </span>
+    {% endif %}
+  </header>
+
+  {% if not caller %}
+    <p class="hint">Log in with a test user (e.g. <code>sales</code> / <code>support</code> / <code>admin</code>,
+      password <code>&lt;user&gt;-dev-throwaway</code>) or paste a bearer token. No OIDC redirect.</p>
+    <form class="login" method="post" action="/ui/login">
+      <label for="u">Username</label>
+      <input id="u" name="username" autocomplete="username">
+      <label for="p">Password</label>
+      <input id="p" name="password" type="password" autocomplete="current-password">
+      <p class="hint">…or paste a token instead:</p>
+      <label for="t">Bearer token</label>
+      <textarea id="t" name="token" rows="2"></textarea>
+      <p><button type="submit">Log in</button></p>
+    </form>
+  {% else %}
+    <p class="hint">Try: <em>“Show the open issues for Globex Corporation and summarise the most active one.”</em>
+      Then compare <em>“Create a next action for issue 101”</em> as <code>sales</code> (denied) vs <code>admin</code> (allowed).</p>
+    <div id="log"></div>
+    <form class="chat" hx-post="/ui/chat" hx-target="#log" hx-swap="beforeend"
+          hx-on::after-request="if(event.detail.successful) this.reset()">
+      <input type="text" name="message" placeholder="Ask an operational question…" autocomplete="off" required>
+      <input type="hidden" name="session_id" value="{{ session_id }}">
+      <button type="submit">Send</button>
+    </form>
+  {% endif %}
+</body>
+</html>

@@ -10,7 +10,7 @@ caller's token to the MCP boundary on every tool call, treats tool output as unt
 by a max-iter cap + wall-clock budget. Redis holds conversation state only. The audit trail is now
 tamper-evident (a verified `prev_hash` chain) on top of DB-level immutability. Proven live: dynamic
 selection, a break-the-DB soft-error (no fabrication), and the tamper-break. Next: the self-hosted route
-(the `local` route is wired & ready but not provisioned here); `/chat` + UI is step 12.
+(the `local` route is wired & ready but not provisioned here). `/chat` + the minimal UI are built (step 12).
 
 | Area | Status |
 |---|---|
@@ -29,8 +29,8 @@ selection, a break-the-DB soft-error (no fabrication), and the tamper-break. Nex
 | Agent loop (hand-rolled) + LiteLLM gateway (Gemini cloud; key confined) + vertical slice | built |
 | Redis session memory (conversation only, namespaced by user, never authz) | built |
 | Self-hosted route — `openai/<model>` via `OLLAMA_BASE_URL`, registers + resolves; endpoint not provisioned here | wired |
-| Customer Escalation Summary Skill | planned |
-| Minimal Jinja + HTMX UI | planned |
+| Customer Escalation Summary Skill (structured workflow, per-access RBAC+audit, injection-immune) | built |
+| `/chat` API (identity from token, hard timeout) + minimal Jinja/HTMX UI (session-IDOR closed, autoescaped, RBAC trace) | built |
 | Observability — OpenTelemetry + Phoenix, redaction in the export path | planned |
 | Eval harness + cloud-vs-local matrix | planned |
 | `docker compose up` — infra healthy today; app/MCP contents fill in per step | built (infra) |

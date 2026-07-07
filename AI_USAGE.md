@@ -408,3 +408,25 @@ and added unit proofs of the confused-deputy defense. Verified: 59 unit + 35 int
 enforcement invariant; structured-fields-only as the injection defence; what makes it a Skill not a prompt.)_
 
 **Hallucinations or errors caught.** _(fill in.)_
+
+## 2026-07-07 — /chat API + minimal trace-rendering UI (step 12)
+
+**Delegated.** `POST /chat` (JSON, Bearer) + a deliberately minimal UI — one server-rendered Jinja page +
+vendored/pinned htmx (no SPA, no framework, no build step). A shared `run_chat` backs both surfaces; identity
+always comes from the validated `CallerContext`, never the request body; the raw token is forwarded to the MCP
+so RBAC is re-enforced there. Security wiring (all verified live or by test): (1) **one validation authority**
+— extracted `caller_from_token`, used by both the Bearer path and the UI cookie path; (2) **session IDOR
+closed** — Redis keys namespaced by the immutable `sub` PLUS an owner stamp asserted on load (mismatch → 403,
+audited `<chat_session>` DENIED — shown live); (3) **XSS** — Jinja autoescape on, never `|safe`; a live
+`<script>` message rendered inert (`&lt;script&gt;`); (4) **cookie** — HttpOnly + SameSite=Strict, expiry →
+clean re-login (not a hang); (5) **hard timeout** above the loop budget so a hung/quota-blocked provider
+returns a clean soft-error (shown: 429 degraded gracefully, no crash). Documented the CSRF posture as a
+deliberate decision (SameSite + RBAC-at-tool-boundary → no CSRF token for the demo). Verified: 63 unit + 37
+integration green; live login, XSS-inert, and an audited IDOR 403 all pass. The RBAC visual contrast
+(sales create_next_action DENIED vs admin ALLOWED in the trace) is wired and enforced (proven deterministically
+by the step-08 matrix); the live visual is quota-gated at the moment (Gemini 429), degrading cleanly.
+
+**Reviewed / rewrote by hand.** _(fill in — the cookie/CSRF posture; identity-from-token-not-body; the
+one-validation-authority refactor; scope held to a shell.)_
+
+**Hallucinations or errors caught.** _(fill in.)_

@@ -41,25 +41,19 @@ def get_jwks_client() -> jwt.PyJWKClient:
     return jwt.PyJWKClient(get_auth_config().jwks_url)
 
 
-def get_caller(
-    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
-    jwks_client: jwt.PyJWKClient = Depends(get_jwks_client),
-    config: AuthConfig = Depends(get_auth_config),
+def caller_from_token(
+    token: str,
+    *,
+    jwks_client: jwt.PyJWKClient,
+    config: AuthConfig,
 ) -> CallerContext:
-    """Validate the bearer token freshly and return the caller. Distinct 401s per failure.
-
-    Reuses `validate_access_token` with NO `algorithms` argument, inheriting its RS256 pin
-    (alg=none / HS256 / unknown-kid are rejected there). This authorization is re-derived
-    every request — never from session/cache.
-    """
-    if credentials is None or not credentials.credentials:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "missing bearer token")
+    """THE single validation authority for the HTTP surface — used by both the Bearer path
+    (`get_caller`) and the UI cookie path (`app`). Reuses `validate_access_token` with NO
+    `algorithms` argument, inheriting its RS256 pin (alg=none / HS256 / unknown-kid rejected).
+    Raises a 401 HTTPException with a distinct message per failure; re-derived every call."""
     try:
         claims = validate_access_token(
-            credentials.credentials,
-            jwks_client=jwks_client,
-            issuer=config.issuer,
-            audience=config.audience,
+            token, jwks_client=jwks_client, issuer=config.issuer, audience=config.audience
         )
     except jwt.ExpiredSignatureError:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "token expired")
@@ -71,10 +65,9 @@ def get_caller(
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "unacceptable token algorithm")
     except (jwt.PyJWTError, jwt.exceptions.PyJWKClientError):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid token")
-    # Note: a ValueError from validate_access_token means a caller passed a disallowed
-    # algorithm set — a programming error, not a token problem. get_caller never passes
-    # `algorithms`, so it can't happen here; if it ever did we let it surface as a 500
-    # rather than mask a config bug as an auth-shaped 401.
+    # Note: a ValueError from validate_access_token means a caller passed a disallowed algorithm
+    # set — a programming error, not a token problem. We never pass `algorithms`, so it can't
+    # happen here; if it ever did we let it surface as a 500 rather than mask a config bug.
 
     # Identity key is the IMMUTABLE `sub` (a username can be renamed/reused); a validly-signed
     # token without it is rejected rather than defaulting to an unattributable caller.
@@ -86,6 +79,17 @@ def get_caller(
         roles=frozenset(roles_from_claims(claims)),
         username=claims.get("preferred_username"),
     )
+
+
+def get_caller(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+    jwks_client: jwt.PyJWKClient = Depends(get_jwks_client),
+    config: AuthConfig = Depends(get_auth_config),
+) -> CallerContext:
+    """Validate the bearer token freshly and return the caller (401 if missing/invalid)."""
+    if credentials is None or not credentials.credentials:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "missing bearer token")
+    return caller_from_token(credentials.credentials, jwks_client=jwks_client, config=config)
 
 
 def require_roles(*required: str):

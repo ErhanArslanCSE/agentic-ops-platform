@@ -1,10 +1,13 @@
 """Ephemeral conversation memory in Redis — conversation state ONLY, never authorization.
 
-Keys are namespaced by the caller's ``user_id`` (derived from the validated token, not the
-client), so one user can never read another's history even with a colliding session id. Each
-key carries a TTL, and history is truncated to a bounded number of turns before it is handed
-to the loop (cost + context-overflow control). Nothing here stores or reads a role or an
-authorization decision — authz is re-derived from a freshly validated token every turn.
+Two layers close the session-IDOR (one user reading another's conversation by passing their
+``session_id``): (1) keys are namespaced by the caller's ``user_id`` (the immutable Keycloak
+``sub``, derived from the validated token, not the client) — a colliding ``session_id`` reaches
+only the caller's OWN namespace; (2) each record also stamps its ``owner`` and ``load`` asserts
+it matches, so any future weakening of the key still fails closed (raises `SessionOwnershipError`
+→ the caller sees a 403, audited). Each key carries a TTL, and history is truncated to a bounded
+number of turns. Nothing here stores or reads a role or an authorization decision — authz is
+re-derived from a freshly validated token every turn.
 """
 
 from __future__ import annotations
@@ -16,6 +19,10 @@ import redis
 
 # Only user/assistant turns are persisted (never system/tool scaffolding or authz).
 _PERSISTED_ROLES = ("user", "assistant")
+
+
+class SessionOwnershipError(Exception):
+    """A session record's stamped owner does not match the requesting caller."""
 
 
 class SessionStore:
@@ -31,13 +38,20 @@ class SessionStore:
         return f"session:{user_id}:{session_id}"
 
     def load(self, user_id: str, session_id: str) -> list[dict]:
-        """Return the (truncated) prior conversation for this user's session."""
+        """Return the (truncated) prior conversation for this user's session. Raises
+        `SessionOwnershipError` if a record exists whose owner is not this caller."""
         raw = self._redis.get(self._key(user_id, session_id))
-        history = json.loads(raw) if raw else []
-        return history[-self._max_messages :]
+        if not raw:
+            return []
+        record = json.loads(raw)
+        # Fail CLOSED: a record that isn't a dict owned by exactly this caller (mismatched,
+        # missing, or a legacy/forged shape) is rejected, never returned.
+        if not isinstance(record, dict) or record.get("owner") != user_id:
+            raise SessionOwnershipError(session_id)
+        return record.get("messages", [])[-self._max_messages :]
 
     def save(self, user_id: str, session_id: str, messages: list[dict]) -> None:
-        """Persist only the user/assistant turns, truncated, with a TTL."""
+        """Persist only the user/assistant turns, truncated, with a TTL, stamped with owner."""
         turns = [
             {"role": m["role"], "content": m.get("content") or ""}
             for m in messages
@@ -45,6 +59,6 @@ class SessionStore:
         ]
         self._redis.set(
             self._key(user_id, session_id),
-            json.dumps(turns[-self._max_messages :]),
+            json.dumps({"owner": user_id, "messages": turns[-self._max_messages :]}),
             ex=self._ttl,
         )

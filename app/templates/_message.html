@@ -1,0 +1,34 @@
+{# One chat exchange. Everything here is auto-escaped (model output AND tool/DB content are
+   untrusted): an injected <script> renders as inert text, never executes. Never use |safe. #}
+<div class="msg">
+  <div class="q">{{ message }}</div>
+  {% if denied %}
+    <div class="denied">403 — this session does not belong to you. The attempt was audited.</div>
+  {% else %}
+    <div class="answer{% if result.soft_error %} soft{% endif %}">{{ result.answer }}</div>
+    <div class="trace">
+      <div>
+        role-gated tool calls
+        · provider <code>{{ result.provider }}</code>
+        · {{ result.latency_ms }} ms
+        {% if result.soft_error %}· <span class="soft">degraded (provider unavailable)</span>{% endif %}
+      </div>
+      {% if result.tool_calls %}
+        <ol>
+          {% for call in result.tool_calls %}
+            <li>
+              <code>{{ call.tool }}</code>({{ call.args }})
+              → <span class="out-{{ call.outcome }}">{{ call.outcome }}</span>
+              {% if call.row_ids %}<span class="grounded">rows {{ call.row_ids }}</span>{% endif %}
+            </li>
+          {% endfor %}
+        </ol>
+      {% else %}
+        <div class="grounded">no tool calls</div>
+      {% endif %}
+      {% if result.grounded_row_ids %}
+        <div class="grounded">grounded row-ids: {{ result.grounded_row_ids }}</div>
+      {% endif %}
+    </div>
+  {% endif %}
+</div>
