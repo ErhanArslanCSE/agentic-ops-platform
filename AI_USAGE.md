@@ -169,3 +169,22 @@ call rather than accepting the draft. The ones that mattered:
    or stalled provider call would still hang. The real bound is the per-call timeout plus a total wall-clock
    budget we already decided on. I caught this myself; it was also inconsistent with our own earlier
    decision, so I tightened the wording to name the actual bound.
+
+## 2026-07-07 — Repo skeleton + compose scaffold (step 03)
+
+**Delegated.** Scaffolding the `core/` (nine domain-free packages) ↔ `domains/acme/` seam, the `app/` and
+`core/mcp/` `/health`-only stubs, and the infrastructure-only `docker-compose.yml`: six services (Postgres,
+Redis, Keycloak, MCP, app, Phoenix), each with a real healthcheck and `depends_on: condition:
+service_healthy` ordering, image tags pinned to concrete patches (`postgres:16.9`, `redis:7.4-alpine`,
+`quay.io/keycloak/keycloak:26.6.4`, `arizephoenix/phoenix:17.20.0`). Also: a shared `uv`-based `Dockerfile`,
+`pyproject.toml` + committed `uv.lock`, the `Makefile` (`up/down/reset/logs/ps/seed/verify/test/seam/lock`),
+`scripts/check-core-seam.sh` wired into CI, Postgres auto-init of `schema.sql`/`seed.sql` via
+`docker-entrypoint-initdb.d`, and the docs↔code parity edits (README setup + `make reset` note,
+`architecture.md` §2/§7, `STATUS.md`). Verified by bringing the stack up green (`docker compose up --wait`
+→ all six healthy) and hitting the `/health` endpoints, not by reading the diff.
+
+**Reviewed / rewrote by hand.** _(fill in — the healthcheck review, esp. the Keycloak `/dev/tcp` probe; the
+uv+lock choice; the CI seam-gate; the concrete-tag-not-floating decision.)_
+
+**Hallucinations or errors caught.** _(fill in — e.g. the Compose `ports` list-merge trap that needed
+`!override` in the local port-remap override.)_

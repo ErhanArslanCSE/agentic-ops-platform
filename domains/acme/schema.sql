@@ -1,0 +1,12 @@
+-- domains/acme/schema.sql — Acme domain schema (DDL).
+--
+-- STEP 03 SCAFFOLD: intentionally empty of tables. The real schema — customers,
+-- issues, the immutable audit_log, roles/grants — lands in step 05. This file is
+-- mounted into the Postgres image at /docker-entrypoint-initdb.d/01-schema.sql so a
+-- single `docker compose up` yields a ready DB with no second command.
+--
+-- IMPORTANT: init scripts run ONLY on a fresh (empty) data volume. After step 05 adds
+-- real DDL, apply it to an existing dev volume with `make reset` (down -v && up).
+--
+-- A harmless no-op statement keeps this a valid SQL file for the init runner:
+SELECT 'acme schema placeholder — real DDL arrives in step 05' AS scaffold_note;

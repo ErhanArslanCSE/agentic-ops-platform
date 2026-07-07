@@ -1,0 +1,44 @@
+# Makefile — thin wrappers over docker compose + the dev gates.
+# `make up` is the single command; everything else is convenience.
+
+.DEFAULT_GOAL := help
+COMPOSE := docker compose
+
+.PHONY: help up down reset logs ps seed verify test seam lock
+
+help: ## List targets
+	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | sort | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
+
+up: ## Build + start the full stack (detached); waits for healthchecks
+	$(COMPOSE) up -d --build --wait
+
+down: ## Stop and remove containers (keeps the pgdata volume)
+	$(COMPOSE) down
+
+reset: ## Full reset: drop the DB volume and rebuild (re-applies schema.sql + seed.sql)
+	$(COMPOSE) down -v
+	$(COMPOSE) up -d --build --wait
+
+logs: ## Follow logs for all services
+	$(COMPOSE) logs -f
+
+ps: ## Show service status (health column)
+	$(COMPOSE) ps
+
+seed: ## Idempotently re-apply the Acme schema + seed into the running Postgres
+	$(COMPOSE) exec -T postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' < domains/acme/schema.sql
+	$(COMPOSE) exec -T postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' < domains/acme/seed.sql
+
+seam: ## Enforce the core/ ↔ domains/ seam (no domain terms in core/)
+	./scripts/check-core-seam.sh
+
+verify: ## Bring the stack up healthy and prove the seam holds
+	$(MAKE) up
+	$(MAKE) ps
+	$(MAKE) seam
+
+test: ## Run integration tests against the live stack
+	pytest -m integration -q
+
+lock: ## Regenerate uv.lock from pyproject.toml
+	uv lock

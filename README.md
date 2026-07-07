@@ -39,13 +39,20 @@ deliberately not built, is recorded in [`docs/adr/`](./docs/adr/).
 
 ## Setup
 
-_Full instructions land with the Docker Compose stack. The intended shape:_
-
 1. Copy `.env.example` to `.env` and paste your own model API key (`ANTHROPIC_API_KEY`). The internal
    service credentials carry dev-only defaults so the stack runs out of the box — they are not production
    secrets, and production uses a secret manager. `LLM_PROVIDER` selects cloud vs. self-hosted, which is
    the data-residency control.
-2. `docker compose up` (once the stack exists) brings up the services end-to-end.
+2. `docker compose up` (or `make up`) brings up the local infrastructure — Postgres, Redis, Keycloak, the
+   MCP server, the app, and Phoenix — each with a healthcheck, ordered so dependents wait for their
+   dependencies. `make ps` shows the health column. As of this step the app and MCP services expose only a
+   `/health` route; the domain logic lands in later steps. The self-hosted LLM is **not** a local service —
+   it's a remote OpenAI-compatible endpoint (`OLLAMA_BASE_URL`) reached over the network.
+
+   > **Fresh-volume note.** The Acme `schema.sql`/`seed.sql` are auto-applied by Postgres **only on a fresh
+   > data volume** (its `docker-entrypoint-initdb.d` contract). After the schema changes (step 05), apply it
+   > to an existing dev volume with **`make reset`** (`docker compose down -v` + `up`), or re-run just the
+   > SQL idempotently with `make seed`.
 
 ### Development setup
 

@@ -26,6 +26,11 @@ jobs:
       - name: pre-commit (all files)
         run: pre-commit run --all-files
 
+      # Enforce the core/ ↔ domains/ seam by construction (architecture.md §7,
+      # CLAUDE.md §3): no domain term may appear under core/. Cheap grep, no stack.
+      - name: seam check (core/ is domain-free)
+        run: ./scripts/check-core-seam.sh
+
   # By design this workflow does NOT stand up Postgres/Redis/Keycloak/Docker.
   # Integration and eval require the live stack and are a locally demonstrated
   # `make test` / /verify, not a CI job that would need real service credentials.

@@ -28,8 +28,10 @@ Two design intents shape everything here:
 ## 2. Services
 
 The target is that everything comes up with a single `docker compose up` — each service one container with a
-healthcheck, startup ordered so dependents wait for their dependencies to be healthy. No compose file is in
-the tree yet; the table below is the intended service set, all **planned**.
+healthcheck, startup ordered so dependents wait for their dependencies to be healthy. The compose file exists
+and the six local services below **come up healthy** as of the skeleton step; their *contents* are still
+being built (the app and MCP containers currently expose only `/health`), so each row is marked for its
+implementation state, not its container state.
 
 | Service | Role | Status |
 |---|---|---|
@@ -169,9 +171,10 @@ The reusability story is a **seam, not a plugin framework.**
 the ceiling — no loader, no registry, no speculative second pack. RBAC stays as explicit code at the tool
 boundary, outside the pack.
 
-This is enforced, not just asserted: a grep check over `core/` for domain terms returns nothing, wired into
-CI (**planned**), plus a short document listing the handful of files a new client swaps. The point is
-restraint proven by construction rather than abstraction built for an audience of one.
+This is enforced, not just asserted: `scripts/check-core-seam.sh` greps `core/` for domain terms and fails
+the build on any hit, wired into CI (**built**), plus a short document listing the handful of files a new
+client swaps (planned). The point is restraint proven by construction rather than abstraction built for an
+audience of one.
 
 ---
 

@@ -1,0 +1,153 @@
+# docker-compose.yml — LOCAL INFRASTRUCTURE ONLY.
+#
+# `docker compose up` stands up the full local stack: Postgres (system of record, with
+# the Acme schema+seed auto-applied on a fresh volume), Redis (ephemeral session/cache),
+# Keycloak (real auth), the MCP server (RBAC enforcement point), the FastAPI app, and
+# Arize Phoenix (trace viewer). Every service has a REAL healthcheck and dependents wait
+# on `condition: service_healthy`, so a single command yields a healthy, ordered stack.
+#
+# ── The self-hosted LLM is deliberately NOT a service here. ──────────────────────────
+# There is no local GPU. When LLM_PROVIDER=local, the app reaches a REMOTE,
+# OpenAI-compatible endpoint (Ollama on a rented RunPod GPU) via OLLAMA_BASE_URL. Only
+# infrastructure runs locally; the model is a network hop. LiteLLM (the provider gateway)
+# is added in step 09/10 — it is not part of this scaffold.
+#
+# Image tags are pinned to concrete patches for reproducibility. Deferred to the
+# step-17 hardening pass: @sha256 digest pinning, and binding infra host ports to
+# 127.0.0.1 (they publish on 0.0.0.0 here, which is fine for a local dev scaffold).
+
+services:
+  postgres:
+    image: postgres:16.9
+    env_file: .env
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    # Acme schema+seed auto-apply on a FRESH volume only (see schema.sql). Use
+    # `make reset` after step 05 changes the DDL against an existing dev volume.
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./domains/acme/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./domains/acme/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  redis:
+    image: redis:7.4-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.6.4
+    # KC 26 renamed the bootstrap admin vars; map our .env names onto them here.
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      KC_HEALTH_ENABLED: "true"
+    # Realm import dir is empty until step 04; --import-realm is a no-op meanwhile.
+    command: ["start-dev", "--import-realm"]
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+    ports:
+      - "8080:8080"
+    # KC26's image has no curl; the management health endpoint (port 9000) is probed
+    # over a raw TCP socket via bash /dev/tcp (UBI's /bin/sh is bash).
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - >-
+          exec 3<>/dev/tcp/localhost/9000 &&
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          cat <&3 | grep -q '200 OK'
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  mcp:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file: .env
+    command:
+      ["uvicorn", "core.mcp.server:app", "--host", "0.0.0.0", "--port", "8001", "--reload"]
+    # Bind-mount source for --reload so later steps' code runs in the live container.
+    volumes:
+      - ./core:/app/core
+      - ./app:/app/app
+      - ./domains:/app/domains
+    ports:
+      - "8001:8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test:
+        ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health').read()"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file: .env
+    command:
+      ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    volumes:
+      - ./core:/app/core
+      - ./app:/app/app
+      - ./domains:/app/domains
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      mcp:
+        condition: service_healthy
+    # Liveness only — deliberately does NOT call the LLM, so the stack goes green on a
+    # fresh clone with an empty .env (no ANTHROPIC_API_KEY).
+    healthcheck:
+      test:
+        ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health').read()"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  phoenix:
+    image: arizephoenix/phoenix:17.20.0
+    ports:
+      - "6006:6006"   # UI + OTLP/HTTP
+      - "4317:4317"   # OTLP/gRPC
+    healthcheck:
+      test:
+        ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:6006/healthz').read()"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+volumes:
+  pgdata:
