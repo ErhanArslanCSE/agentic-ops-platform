@@ -21,9 +21,11 @@ description = "Known-safe, credential-free placeholders"
 # added to keycloak/realm.json later must still be caught.
 regexes = [
   '''http://localhost:11434/v1''',
-  # Dev-only throwaway test-user passwords in keycloak/realm.json (public client, so no
-  # client secret in the file). Matches only the `<role>-dev-throwaway` literals.
-  '''(sales|support|admin)-dev-throwaway''',
+  # Dev-only throwaway credentials for the local demo: the Keycloak test-user passwords in
+  # keycloak/realm.json and the acme_app DB role password in domains/acme/schema.sql. The
+  # `-dev-throwaway` suffix marks an intentionally-fake value; real creds come from a secret
+  # manager. Scoped to that suffix, NOT whole files, so a real secret is still caught.
+  '''[a-z_]+-dev-throwaway''',
 ]
 paths = [
   '''\.gitleaks\.toml''',

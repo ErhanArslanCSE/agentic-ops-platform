@@ -4,7 +4,7 @@
 .DEFAULT_GOAL := help
 COMPOSE := docker compose
 
-.PHONY: help up down reset logs ps seed verify test seam lock token inspect-token
+.PHONY: help up down reset logs ps seed verify test seam lock token inspect-token audit-immutable
 
 help: ## List targets
 	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | sort | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -32,10 +32,14 @@ seed: ## Idempotently re-apply the Acme schema + seed into the running Postgres
 seam: ## Enforce the core/ ↔ domains/ seam (no domain terms in core/)
 	./scripts/check-core-seam.sh
 
-verify: ## Bring the stack up healthy and prove the seam holds
+audit-immutable: ## Prove audit_log is INSERT-only for the app role (not owner/superuser)
+	./scripts/verify-audit-immutable.sh
+
+verify: ## Bring the stack up healthy and prove the seam + audit immutability hold
 	$(MAKE) up
 	$(MAKE) ps
 	$(MAKE) seam
+	$(MAKE) audit-immutable
 
 test: ## Run integration tests against the live stack
 	pytest -m integration -q

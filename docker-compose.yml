@@ -15,6 +15,11 @@
 # Image tags are pinned to concrete patches for reproducibility. Deferred to the
 # step-17 hardening pass: @sha256 digest pinning, and binding infra host ports to
 # 127.0.0.1 (they publish on 0.0.0.0 here, which is fine for a local dev scaffold).
+#
+# DB roles: postgres initialises as the owner (POSTGRES_USER, via DATABASE_URL) used only
+# for migrations/seed. The app and mcp services connect as the least-privilege role via
+# APP_DATABASE_URL (acme_app) — the env_file passes it through. This split is what makes the
+# audit trail immutable (a superuser bypasses the REVOKEs); see domains/acme/schema.sql.
 
 services:
   postgres:

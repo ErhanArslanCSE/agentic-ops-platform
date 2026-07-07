@@ -3,10 +3,11 @@
 A point-in-time snapshot of what is built versus planned. This is a snapshot, not a maintained scratchpad —
 for the history read the git log, for the "why" read [`adr/`](adr/).
 
-**Stage: auth proven.** The repo skeleton (`core/` + `domains/acme/` seam) is up, the full local stack comes
-up healthy on `docker compose up`, and Keycloak issues real RS256 JWTs for all three roles with a validated
-signature and consistent `iss`/`aud`. The app and MCP containers still expose only `/health`. The next step
-is the Postgres schema + seed + immutable audit trail (step 05).
+**Stage: data + audit.** The repo skeleton (`core/` + `domains/acme/` seam) is up, the full local stack comes
+up healthy on `docker compose up`, Keycloak issues real RS256 JWTs for all three roles, and Postgres carries
+the Acme schema + seed with an INSERT-only audit trail enforced at the grant level (the app connects as a
+non-superuser `acme_app` role; `make audit-immutable` proves it can't UPDATE/DELETE/TRUNCATE `audit_log`).
+The app and MCP containers still expose only `/health`. The next step is FastAPI auth + JWT/RBAC (step 06).
 
 | Area | Status |
 |---|---|
@@ -16,9 +17,9 @@ is the Postgres schema + seed + immutable audit trail (step 05).
 | Repo skeleton — `core/` + `domains/acme/` layout, the seam + grep CI check | built |
 | Compose scaffold — 6 services healthy, healthchecks + ordered startup, `/health` stubs | built |
 | Keycloak realm (import, 3 roles/users, password grant) + RS256 JWKS validation + forgery-rejection proof | built |
-| PostgreSQL schema + seed data | planned |
+| PostgreSQL schema + seed data (customers/issues/issue_updates/next_actions, escalation + injection fixtures) | built |
+| Immutable audit trail (`audit_log`, INSERT-only grant, non-superuser `acme_app`, proven by `make audit-immutable`) | built |
 | MCP server + domain tools (RBAC at the boundary) | planned |
-| Immutable audit trail | planned |
 | Agent loop + LiteLLM provider gateway | planned |
 | Redis session memory | planned |
 | Customer Escalation Summary Skill | planned |

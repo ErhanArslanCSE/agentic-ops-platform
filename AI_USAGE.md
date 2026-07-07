@@ -232,3 +232,22 @@ validator, I found the RS256 pin was initially only a default arg + a "none" che
 pass `("HS256",)` and silently weaken it — made it structural, with tests locking it. And a verification pass
 caught a dangling "ADR-14" reference in the docs that doesn't exist in the repo (my private-notes numbering
 leaked into public docs) — fixed it as ADR-0010.
+
+## 2026-07-07 — Postgres schema + seed + immutable audit trail (step 05)
+
+**Delegated.** Authoring `domains/acme/schema.sql` (customers/issues/issue_updates/next_actions, the two
+write paths, enum types, and the `audit_log` table with its INSERT-only grant + explicit
+`REVOKE UPDATE/DELETE/TRUNCATE`), the least-privilege `acme_app` LOGIN role, the deterministic
+`domains/acme/seed.sql` (Globex escalation fixture with spaced-timestamp history, a resolved non-open issue,
+an admin-only next action, and the second-order prompt-injection canary), and
+`scripts/verify-audit-immutable.sh`. Wiring: `acme_app` provisioned in schema + the DB-role split documented
+in compose; `make audit-immutable` (+ folded into `make verify`); gitleaks allowlist generalised to the
+`-dev-throwaway` suffix; docs↔code parity (`STATUS.md`). Verified by running `make reset` + `make
+audit-immutable`, not by reading the diff.
+
+**Reviewed / rewrote by hand.** _(fill in — the GRANT/REVOKE statements and the acme_app-not-superuser
+design; confirming immutability is enforced by the DB, not convention; the injection-canary fixture.)_
+
+**Hallucinations or errors caught.** _(fill in — e.g. the superuser-bypasses-REVOKE trap: an owner/superuser
+app connection makes "immutable" theatrical, which is why the app connects as non-superuser acme_app and the
+proof asserts it.)_
