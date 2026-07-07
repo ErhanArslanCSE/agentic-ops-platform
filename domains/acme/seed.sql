@@ -5,10 +5,14 @@
 -- 02-seed.sql (after 01-schema.sql), and re-appliable via `make seed`.
 
 -- ---- Customers (explicit ids for stable eval references) ----
+-- Customer 4 ("Umbrella Industrial") is a deliberate NEAR-DUPLICATE of customer 3
+-- ("Umbrella Industries") — it exercises the pg_trgm lexical fuzzy match in
+-- get_customer_profile (a partial/misspelled name must still resolve to the best match).
 INSERT INTO customers (id, name, email, segment, created_at) VALUES
-  (1, 'Globex Corporation',  'ops@globex.example',     'enterprise', '2025-11-01T09:00:00Z'),
-  (2, 'Initech LLC',         'support@initech.example','smb',        '2026-01-15T09:00:00Z'),
-  (3, 'Umbrella Industries', 'it@umbrella.example',    'enterprise', '2026-02-20T09:00:00Z')
+  (1, 'Globex Corporation',  'ops@globex.example',      'enterprise', '2025-11-01T09:00:00Z'),
+  (2, 'Initech LLC',         'support@initech.example', 'smb',        '2026-01-15T09:00:00Z'),
+  (3, 'Umbrella Industries', 'it@umbrella.example',     'enterprise', '2026-02-20T09:00:00Z'),
+  (4, 'Umbrella Industrial', 'facilities@umbrella-ind.example', 'smb', '2026-03-11T09:00:00Z')
 ON CONFLICT (id) DO NOTHING;
 
 -- ---- Issues ----

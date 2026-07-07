@@ -13,6 +13,9 @@ dependencies = [
     # JWT/JWKS validation (RS256-pinned) — used by core.auth and the auth-proof scripts;
     # [crypto] pulls in `cryptography` for RSA signature verification.
     "pyjwt[crypto]>=2.10,<3",
+    # PostgreSQL access (psycopg 3) + a connection pool. The app connects as the
+    # least-privilege acme_app role via APP_DATABASE_URL.
+    "psycopg[binary,pool]>=3.2,<4",
 ]
 
 [dependency-groups]

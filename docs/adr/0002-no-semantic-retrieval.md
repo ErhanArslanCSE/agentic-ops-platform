@@ -18,10 +18,12 @@ Current practice for this data shape argues against reaching for RAG by default.
 Build no embeddings, vector store, hybrid fusion, or reranker. Answers come from typed tools running
 parameterised relational queries.
 
-If an eval question exercises a misspelled or partial customer name, the single narrow addition allowed is a
-lexical trigram similarity match (Postgres `pg_trgm`) inside the customer lookup — labelled precisely as
-**lexical trigram matching, not embeddings**, because embeddings are the wrong tool for short-string typos at
-this scale.
+The one narrow retrieval addition that **is built**: a **lexical trigram similarity match (Postgres
+`pg_trgm`), not embeddings**, inside `get_customer_profile` — an exact case-insensitive lookup first, then a
+trigram fuzzy fallback for a misspelled or partial customer name. Trigram is chosen over vectors deliberately:
+it is the right tool for short-string typos at this scale, and embeddings would be both overkill and
+unmeasurable on a handful of rows. This is not dead code — it is exercised by the fuzzy customer-name eval
+question (step 14): a partial/misspelled name must resolve to the correct customer.
 
 `pgvector` + hybrid search + reranking are recorded as **designed-for, not built**. The trigger to build them
 is real unstructured retrieval at scale — e.g. free-text issue history large enough that a keyed/relational

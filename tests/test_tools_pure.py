@@ -1,0 +1,40 @@
+"""Unit tests for the pure tool helpers (no DB): masking, projection, ToolResult."""
+
+from __future__ import annotations
+
+import pytest
+
+from core.tools.base import ToolResult
+from core.tools.mask import mask_fields
+from core.tools.projection import project
+
+pytestmark = pytest.mark.unit
+
+
+def test_mask_fields_masks_only_named_fields():
+    record = {"id": 1, "name": "X", "email": "a@b.example"}
+    masked = mask_fields(record, ("email",))
+    assert masked["email"] == "***"
+    assert masked["id"] == 1 and masked["name"] == "X"
+    # original is untouched (returns a copy)
+    assert record["email"] == "a@b.example"
+
+
+def test_mask_fields_absent_field_is_noop():
+    assert mask_fields({"id": 1}, ("email",)) == {"id": 1}
+
+
+def test_project_returns_only_requested_fields():
+    record = {"id": 1, "name": "X", "email": "a@b.example", "segment": "smb"}
+    assert project(record, ("id", "name")) == {"id": 1, "name": "X"}
+
+
+def test_project_skips_missing_fields():
+    assert project({"id": 1}, ("id", "email")) == {"id": 1}
+
+
+def test_toolresult_defaults():
+    r = ToolResult(data={"x": 1})
+    assert r.found is True and r.row_ids == {} and r.error is None
+    nf = ToolResult(found=False, error="nope")
+    assert nf.found is False and nf.data is None and nf.error == "nope"

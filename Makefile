@@ -41,8 +41,9 @@ verify: ## Bring the stack up healthy and prove the seam + audit immutability ho
 	$(MAKE) seam
 	$(MAKE) audit-immutable
 
-test: ## Run integration tests against the live stack
-	pytest -m integration -q
+test: ## Run integration tests against the live stack (host-reachable acme_app URL)
+	APP_DATABASE_URL="$${APP_DATABASE_URL:-postgresql://acme_app:acme_app-dev-throwaway@localhost:5432/acme}" \
+		uv run --frozen pytest -m integration -q
 
 lock: ## Regenerate uv.lock from pyproject.toml
 	uv lock

@@ -272,3 +272,23 @@ step 08.)_
 **Hallucinations or errors caught.** _(fill in — e.g. a domain literal ("realms/acme") had been sitting in
 core/auth/token.py since step 04, uncaught because local commits skipped the seam grep; found it via the
 step-06 seam check, removed it, and added the seam grep to pre-commit so it can't recur.)_
+
+## 2026-07-07 — DB access layer + 5 domain tools (step 07)
+
+**Delegated.** The parameterised-only DB layer (`core/db/pool.py`, connects as least-privilege `acme_app`
+via `APP_DATABASE_URL`), the tool primitives (`core/tools/`: `Tool`/`ToolResult`, `mask_fields`, `project`),
+and the five Acme tools (`domains/acme/tools/`): `get_customer_profile` (exact + `pg_trgm` lexical-trigram
+fuzzy fallback, role-tied email mask), `get_open_issues`, `summarize_issue_history`, `update_issue_status`
+(write; status validated against the enum before any write), `create_next_action` (write). Each returns the
+row-ids it touched in the pinned `grounded_row_ids` shape. Schema/seed: `pg_trgm` extension + GIN trigram
+index + a near-duplicate customer fixture (`make reset`). Tests: 5 pure-helper unit tests + 14 integration
+tests against the live seeded DB. Reconciled ADR-0002 (trigram-not-embeddings, exercised by the step-14 eval
+question) and committed to that eval. Verified by running the tools live (exact/fuzzy/mask/writes,
+injection-as-literal, acme_app can write its grants but still can't mutate audit), not by reading the diff.
+
+**Reviewed / rewrote by hand.** _(fill in — every SQL statement parameterised, no interpolation; the
+acme_app runtime wiring; the mask can't leak via row_ids; reversing my step-05 pg_trgm call honestly, on the
+condition it's exercised by eval, not dead code.)_
+
+**Hallucinations or errors caught.** _(fill in — e.g. a second domain-literal seam leak: the example comment
+in core/tools/base.py named `customers`/`issues`; the seam grep caught it before commit.)_
