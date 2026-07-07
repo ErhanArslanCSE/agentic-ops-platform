@@ -42,7 +42,8 @@ never remove a lower tier's gates.
 **Tier 0 — every change.** The standing gates apply: pre-commit (format, lint, secret scan,
 conventional-commit message, unit-test gate) and the PostToolUse Python formatter. For any change spanning
 more than one file, present a short plan (exact paths + the judgement calls) and STOP for approval before
-writing.
+writing. **Docs↔code parity:** a change that alters a documented decision updates that doc — in `docs/` or
+its ADR — in the same step, so the docs and the code never drift.
 
 **Tier 1 — any change touching a sensitive or design surface.** Triggers: authentication, RBAC/authorization,
 SQL, secrets, the audit trail, the MCP tool boundary, eval, or any non-trivial design choice. Before the
