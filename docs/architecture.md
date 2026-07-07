@@ -1,0 +1,192 @@
+# Architecture
+
+This is a living document. I write the parts that are already decided and mark the rest as it lands, so the
+structure is stable but the detail fills in with the code. When a section says **planned**, the shape is
+committed but the implementation isn't in the tree yet.
+
+Status legend used below:
+- **built** — in the tree and verified by running it.
+- **planned** — decided, not yet implemented; the section holds the intent so it can't drift.
+
+---
+
+## 1. What this is
+
+A provider-agnostic agentic platform for regulated enterprises, first instantiated for a single client,
+Acme Operations. Internal staff (sales, support, ops) ask operational questions across customer and issue
+data; the assistant answers by selecting and calling typed tools, and every call is authorized server-side
+and written to an immutable audit trail.
+
+Two design intents shape everything here:
+- The domain is a **swappable pack**, not welded into the core. Schema, seed data, tool bindings, roles, and
+  prompts for Acme live under `domains/acme/`; the reusable machinery lives under `core/`.
+- The LLM provider is a **swappable backend** behind one gateway endpoint, so the same stack runs against a
+  cloud model or a self-hosted one without touching application code.
+
+---
+
+## 2. Services
+
+The target is that everything comes up with a single `docker compose up` — each service one container with a
+healthcheck, startup ordered so dependents wait for their dependencies to be healthy. No compose file is in
+the tree yet; the table below is the intended service set, all **planned**.
+
+| Service | Role | Status |
+|---|---|---|
+| **App (FastAPI)** | HTTP surface, session handling, the agent orchestration loop, and the server-rendered UI. | planned |
+| **MCP server (FastMCP)** | The domain tools, in their own container. This is the RBAC enforcement point (see §4). | planned |
+| **PostgreSQL** | Durable system of record: all relational domain data and the audit trail. | planned |
+| **Redis** | Ephemeral speed layer: conversation/session state and TTL'd cached reads. Never an authorization decision. | planned |
+| **Keycloak** | Real authentication. Realm imported from config with three roles and test users. | planned |
+| **LiteLLM gateway** | One endpoint the app talks to; routes to the configured provider. Captures per-call token and cost. | planned |
+| **Arize Phoenix** | Trace viewer for the OpenTelemetry spans emitted by the agent and tool calls. | planned |
+| **Self-hosted LLM (remote)** | An OpenAI-compatible endpoint (Ollama on a rented GPU). Not part of the local compose set — reached over the network when `LLM_PROVIDER` selects it. | planned |
+
+The self-hosted model is deliberately *not* a local compose service: there's no local GPU, so the
+self-hosted leg is a remote OpenAI-compatible endpoint. What has to be portable is the topology, not the
+box's location — the same configuration points at a client-controlled GPU with no code change. See §6 on
+data residency.
+
+---
+
+## 3. Data flow (happy path)
+
+A user question flows through the system like this:
+
+1. **Authenticate.** The user obtains a Keycloak token via the direct-access (password) grant — a trivial
+   form / token-paste box plus a helper script, not a full OIDC redirect. The token is a real RS256-signed
+   JWT carrying the caller's roles.
+2. **Ask.** The browser posts the question (with the bearer token) to the FastAPI app. Session/conversation
+   state is read from Redis.
+3. **Reason.** The app runs the agent loop: it sends the conversation and the available tool specs to the
+   LLM through the LiteLLM gateway and gets back either a tool call or a final answer. The loop is
+   hand-rolled — a bounded while-loop with a max-iteration cap — not a framework.
+4. **Call a tool.** When the model asks for a tool, the app calls the MCP server, **forwarding the token,
+   not the role.** The MCP server re-validates the JWT itself, derives the caller's roles from it, and
+   enforces RBAC in the tool handler before any data access (see §4). Allowed calls run parameterised SQL
+   against Postgres; denied calls return an authorization error the agent surfaces.
+5. **Audit.** Every tool call — allowed or denied — writes exactly one INSERT-only row to the audit trail:
+   caller, role, tool, a hash of the arguments, the grounded row-ids, the outcome (including `DENIED`),
+   latency, and timestamp. Immutability is enforced at the database, not by convention: the application DB
+   role is granted INSERT only, with UPDATE and DELETE revoked on the audit table, so the guarantee survives
+   an application bug or compromise. An optional `prev_hash` chain makes tampering evident.
+6. **Answer.** The model composes a final answer grounded in the tool output, citing the row-ids it was
+   built from. The answer and updated session state go back through the app to the UI.
+7. **Observe.** Throughout, the agent and tool calls emit OpenTelemetry spans. Redaction runs in the export
+   path before spans reach Phoenix (see §5).
+
+> **Diagram slot.** A component-and-data-flow diagram belongs here, showing the seven steps above with the
+> trust boundary drawn at the MCP tool handler and the two external hops (Anthropic in cloud mode; the
+> rented GPU in self-hosted mode) marked explicitly. *To be added.*
+
+---
+
+## 4. The RBAC enforcement point
+
+This is the single most important decision in the architecture, so it gets its own section.
+
+**The MCP server is its own OAuth resource server for the domain tools.** On every tool call it independently
+re-validates the Keycloak JWT against the realm JWKS:
+
+- signature verification against the realm's published keys;
+- `exp` / `iss` / `aud` checks;
+- the signing algorithm **pinned to RS256** — anything else, including `none`, is rejected.
+
+It derives the caller's roles from the validated token and **never trusts a forwarded role, header, or claim
+asserted by an upstream service.** The role check runs inside each tool handler, before execution.
+
+The reason for this shape is to avoid the confused-deputy problem. If the MCP server trusted a role forwarded
+by the app, then the *network* would be the boundary — anything that could reach the container could assert
+`admin`. By making the tool handler re-validate the token, the boundary is the handler itself, which is where
+the sensitive data access actually happens. **The network is not the boundary; the tool handler is.** The
+rule, stated once: **forward the token, not the role.**
+
+Authorization is never decided by the agent or by a prompt. A prompt-only attempt to bypass RBAC must fail,
+because the check is deterministic server-side code that runs regardless of what the model says.
+
+Role-to-tool mapping (**planned**, enforced by the handler):
+
+| Role | Access |
+|---|---|
+| `sales_user` | read-only: customer and issue data |
+| `support_user` | reads + update issues |
+| `admin` | full, including creating next actions |
+
+---
+
+## 5. Observability
+
+The agent and tool calls are instrumented with OpenTelemetry and viewed in Arize Phoenix (one container).
+LLM cost is surfaced from the LiteLLM gateway rather than re-derived.
+
+The load-bearing detail: **redaction runs in the export path, before spans reach Phoenix**, as a span
+processor. Auto-instrumentors capture raw prompts and completions — including any secrets or PII in them — at
+the SDK layer, before any hand-written log-line redaction could touch them. If redaction sat only on my own
+log lines, the tracing pillar would *enlarge* the exposure it claims to help control. Putting the scrub in
+the span-processor path is what makes the observability story defensible. Once it ships, the intended
+verification is to open a Phoenix span and confirm no token or PII is present.
+
+---
+
+## 6. Provider layer and data residency
+
+The app talks to **one** LiteLLM gateway endpoint. The gateway routes to the configured provider, selected by
+the `LLM_PROVIDER` environment variable. It is wired for two backends and can route to others by config:
+
+- **Claude (cloud)** — the primary demo path.
+- **Self-hosted, OpenAI-compatible** — an Ollama endpoint on a GPU I control (a rented RunPod GPU in this
+  build). The "self-hosted" leg is just an OpenAI-compatible `base_url`, so a local Ollama, a rented GPU, or
+  a vLLM cluster are all the same configuration.
+
+Per-call token and cost tracking is captured at the gateway, so it works the same regardless of provider.
+
+**Honest framing of what leaves where.** The `LLM_PROVIDER` flag is the data-residency control, and I want to
+be precise about it rather than overclaim:
+
+- In **cloud mode**, customer data goes to Anthropic — a US model vendor. This is explicitly *not* sovereign.
+- In **self-hosted mode**, data goes to a GPU I control. In this build that GPU is rented on RunPod, which is
+  itself a third party and **not** sovereign either — it stands in for "any GPU the client controls." The
+  claim is deployment **portability**: the same code and model drop into the client's own VPC or on-prem GPU
+  with no change, only the location of the box moves.
+
+Data minimisation applies on top: send only the fields a call needs to any external model, not whole rows.
+
+---
+
+## 7. The seam: `core/` vs `domains/`
+
+The reusability story is a **seam, not a plugin framework.**
+
+- `core/` is domain-free: the agent loop, the LLM provider interface, the RBAC/auth machinery, the skill
+  runner, eval, and observability.
+- `domains/acme/` holds everything client-specific: schema, seed data, tool bindings, roles, and prompts.
+  The active domain is selected by the `DOMAIN` environment variable.
+
+**Hard rule:** nothing in `core/` imports or hardcodes a domain string. A plain `import domains.{DOMAIN}` is
+the ceiling — no loader, no registry, no speculative second pack. RBAC stays as explicit code at the tool
+boundary, outside the pack.
+
+This is enforced, not just asserted: a grep check over `core/` for domain terms returns nothing, wired into
+CI (**planned**), plus a short document listing the handful of files a new client swaps. The point is
+restraint proven by construction rather than abstraction built for an audience of one.
+
+---
+
+## 8. Memory: Redis vs Postgres
+
+- **Postgres** is the durable system of record — all relational domain data and the audit trail.
+- **Redis** is an ephemeral speed layer for conversation/session state and TTL'd cached stable reads.
+
+**Redis never holds an authorization decision.** Authorization is re-derived from a freshly validated JWT on
+every request, so token expiry and revocation are always honoured. Caching is limited to stable reads, or
+uses write-through / TTL invalidation, so a read right after a write can't serve a stale row. Losing Redis
+loses convenience, never truth and never an access-control guarantee.
+
+---
+
+## 9. Where the detail lives
+
+- Per-decision rationale and the rejected alternatives: `docs/adr/`.
+- Non-functional targets and the designed-for-not-built list: `docs/nfr.md`.
+- Functional capabilities and their acceptance checks: `docs/requirements.md`.
+- The project contract every step inherits: `CLAUDE.md`. The imperative guardrails: `RULES.md`.
