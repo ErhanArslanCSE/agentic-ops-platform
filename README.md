@@ -44,7 +44,7 @@ flowchart LR
   GW -.->|LLM_PROVIDER=local| SELF[Self-hosted OpenAI-compatible<br/>you control · wired, not provisioned]
   LOOP ==>|forward the TOKEN, not the role| MCP{{MCP server — ENFORCEMENT POINT<br/>re-validate JWT · RBAC check · 1 audit row/call}}
   MCP --> PG[(PostgreSQL<br/>system of record + append-only audit)]
-  MCP --> RD[(Redis<br/>ephemeral session · never authz)]
+  APP --> RD[(Redis<br/>ephemeral session · never authz)]
   KC[Keycloak<br/>RS256 JWTs] -.JWKS.-> MCP
   KC -.JWKS.-> APP
   APP -->|OTel spans| RED[Redacting exporter<br/>scrub secrets/PII BEFORE export]
@@ -52,8 +52,8 @@ flowchart LR
 ```
 
 <!-- If Mermaid doesn't render: browser → app → loop → LiteLLM → Gemini/self-hosted; loop forwards the token
-to the MCP enforcement point (re-validate JWT + RBAC + one audit row/call) → Postgres/Redis; Keycloak signs
-the JWTs (JWKS); OTel spans are redacted before reaching Phoenix. -->
+to the MCP enforcement point (re-validate JWT + RBAC + one audit row/call) → Postgres; the app keeps session
+state in Redis; Keycloak signs the JWTs (JWKS); OTel spans are redacted before reaching Phoenix. -->
 
 ## Data flow & residency
 
