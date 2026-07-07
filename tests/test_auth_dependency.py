@@ -168,6 +168,11 @@ def test_whoami_missing_token_is_401(client):
     assert client.get("/whoami").status_code == 401
 
 
+def test_whoami_non_bearer_scheme_is_401(client):
+    # A malformed / wrong-scheme header (HTTPBearer yields no credentials) is a clean 401.
+    assert client.get("/whoami", headers={"Authorization": "Basic Zm9vOmJhcg=="}).status_code == 401
+
+
 def test_whoami_expired_token_is_401(client, private_key):
     token = _make_token(private_key, roles=["admin"], exp_delta=-10)
     assert client.get("/whoami", headers=_bearer(token)).status_code == 401

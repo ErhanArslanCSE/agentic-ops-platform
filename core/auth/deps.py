@@ -69,8 +69,12 @@ def get_caller(
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid token audience")
     except jwt.InvalidAlgorithmError:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "unacceptable token algorithm")
-    except (jwt.PyJWTError, jwt.exceptions.PyJWKClientError, ValueError):
+    except (jwt.PyJWTError, jwt.exceptions.PyJWKClientError):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid token")
+    # Note: a ValueError from validate_access_token means a caller passed a disallowed
+    # algorithm set — a programming error, not a token problem. get_caller never passes
+    # `algorithms`, so it can't happen here; if it ever did we let it surface as a 500
+    # rather than mask a config bug as an auth-shaped 401.
 
     # A validly-signed token must still carry a caller identity — otherwise step 08 would
     # write an audit row with an empty caller. Fail closed rather than default to "".
