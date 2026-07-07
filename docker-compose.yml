@@ -1,36 +1,35 @@
-# docker-compose.yml — LOCAL INFRASTRUCTURE ONLY.
+# docker-compose.yml — LOCAL INFRASTRUCTURE + the LiteLLM provider gateway.
 #
-# `docker compose up` stands up the full local stack: Postgres (system of record, with
-# the Acme schema+seed auto-applied on a fresh volume), Redis (ephemeral session/cache),
-# Keycloak (real auth), the MCP server (RBAC enforcement point), the FastAPI app, and
-# Arize Phoenix (trace viewer). Every service has a REAL healthcheck and dependents wait
-# on `condition: service_healthy`, so a single command yields a healthy, ordered stack.
+# `docker compose up` stands up the full local stack: Postgres (system of record, with the
+# Acme schema+seed auto-applied on a fresh volume), Redis (session/cache), Keycloak (real
+# auth), the LiteLLM gateway, the MCP server (RBAC enforcement point), the FastAPI app, and
+# Arize Phoenix (traces). Every service has a REAL healthcheck and dependents wait on
+# `condition: service_healthy`, so a single command yields a healthy, ordered stack.
 #
 # ── The self-hosted LLM is deliberately NOT a service here. ──────────────────────────
-# There is no local GPU. When LLM_PROVIDER=local, the app reaches a REMOTE,
-# OpenAI-compatible endpoint (Ollama on a rented RunPod GPU) via OLLAMA_BASE_URL. Only
-# infrastructure runs locally; the model is a network hop. LiteLLM (the provider gateway)
-# is added in step 09/10 — it is not part of this scaffold.
+# There is no local GPU. When LLM_PROVIDER=local, the LiteLLM gateway reaches a REMOTE,
+# OpenAI-compatible endpoint the operator controls (on-prem / own server / VPC — Ollama or
+# vLLM) via OLLAMA_BASE_URL (wired step 10). Only infrastructure runs locally; the model is a
+# network hop.
 #
-# Image tags are pinned to concrete patches for reproducibility. Deferred to the
-# step-17 hardening pass: @sha256 digest pinning, and binding infra host ports to
-# 127.0.0.1 (they publish on 0.0.0.0 here, which is fine for a local dev scaffold).
+# ── Secrets confinement (12-factor). ──────────────────────────────────────────────────
+# Each service gets an EXPLICIT `environment:` list (not `env_file: .env`), so the
+# model-vendor key (GEMINI_API_KEY) is injected ONLY into the `litellm` gateway service —
+# the app and mcp never receive it and authenticate to the gateway with LITELLM_MASTER_KEY.
+# Values interpolate from .env; dev-only defaults keep a fresh clone working.
 #
-# DB roles: postgres initialises as the owner (POSTGRES_USER, via DATABASE_URL) used only
-# for migrations/seed. The app and mcp services connect as the least-privilege role via
-# APP_DATABASE_URL (acme_app) — the env_file passes it through. This split is what makes the
-# audit trail immutable (a superuser bypasses the REVOKEs); see domains/acme/schema.sql.
+# Image tags are pinned to concrete patches. Deferred to step-17 hardening: @sha256 digests,
+# and binding infra host ports to 127.0.0.1 (they publish on 0.0.0.0 here — fine for dev).
 
 services:
   postgres:
     image: postgres:16.9
-    env_file: .env
     environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
-    # Acme schema+seed auto-apply on a FRESH volume only (see schema.sql). Use
-    # `make reset` after step 05 changes the DDL against an existing dev volume.
+      POSTGRES_USER: ${POSTGRES_USER:-acme}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev-only-postgres-password-change-me}
+      POSTGRES_DB: ${POSTGRES_DB:-acme}
+    # Acme schema+seed auto-apply on a FRESH volume only (see schema.sql). Use `make reset`
+    # after step 05 changes the DDL against an existing dev volume.
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./domains/acme/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
@@ -57,19 +56,16 @@ services:
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.6.4
-    # KC 26 renamed the bootstrap admin vars; map our .env names onto them here.
     environment:
-      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN}
-      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-dev-only-keycloak-admin-password-change-me}
       KC_HEALTH_ENABLED: "true"
-    # Realm import dir is empty until step 04; --import-realm is a no-op meanwhile.
     command: ["start-dev", "--import-realm"]
     volumes:
       - ./keycloak:/opt/keycloak/data/import:ro
     ports:
       - "8080:8080"
-    # KC26's image has no curl; the management health endpoint (port 9000) is probed
-    # over a raw TCP socket via bash /dev/tcp (UBI's /bin/sh is bash).
+    # KC26's image has no curl; probe the mgmt health endpoint (9000) over a raw TCP socket.
     healthcheck:
       test:
         - "CMD-SHELL"
@@ -82,19 +78,41 @@ services:
       retries: 20
       start_period: 30s
 
+  # The provider gateway. The ONLY service that receives GEMINI_API_KEY. The app talks to it
+  # with LITELLM_MASTER_KEY; routing (cloud->Gemini, local->Ollama step 10) lives in the config.
+  litellm:
+    image: ghcr.io/berriai/litellm:main-v1.77.7-stable
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    environment:
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-dev-only-litellm-master-key-change-me}
+    volumes:
+      - ./litellm/config.yaml:/app/config.yaml:ro
+    ports:
+      - "4000:4000"
+    healthcheck:
+      test:
+        ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:4000/health/liveliness').read()\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
   mcp:
     build:
       context: .
       dockerfile: Dockerfile
-    env_file: .env
-    # The MCP server connects as the least-privilege acme_app role to write the audit trail.
-    # Explicit (with a dev default) so the stack works even if .env omits it — overridable
-    # via .env / the shell. Owner DATABASE_URL is migrations/seed only.
+    # Explicit env (no env_file) — the MCP server never needs a model-vendor key. It connects
+    # as the least-privilege acme_app role to write the audit trail; owner DATABASE_URL is
+    # migrations/seed only. This role split is what makes the audit trail immutable.
     environment:
+      DOMAIN: ${DOMAIN:-acme}
       APP_DATABASE_URL: ${APP_DATABASE_URL:-postgresql://acme_app:acme_app-dev-throwaway@postgres:5432/acme}
+      JWT_ISSUER: ${JWT_ISSUER:-http://keycloak:8080/realms/acme}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-acme-app}
+      KEYCLOAK_JWKS_URL: ${KEYCLOAK_JWKS_URL:-http://keycloak:8080/realms/acme/protocol/openid-connect/certs}
     command:
       ["uvicorn", "core.mcp.server:app", "--host", "0.0.0.0", "--port", "8001", "--reload"]
-    # Bind-mount source for --reload so later steps' code runs in the live container.
     volumes:
       - ./core:/app/core
       - ./app:/app/app
@@ -118,9 +136,22 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    env_file: .env
+    # Explicit env (no env_file) so GEMINI_API_KEY is NOT injected here. The app reaches the
+    # LLM only via the gateway (LITELLM_BASE_URL) authenticated with LITELLM_MASTER_KEY.
     environment:
+      DOMAIN: ${DOMAIN:-acme}
+      LLM_PROVIDER: ${LLM_PROVIDER:-cloud}
+      LITELLM_BASE_URL: ${LITELLM_BASE_URL:-http://litellm:4000}
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-dev-only-litellm-master-key-change-me}
       APP_DATABASE_URL: ${APP_DATABASE_URL:-postgresql://acme_app:acme_app-dev-throwaway@postgres:5432/acme}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      MCP_URL: ${MCP_URL:-http://mcp:8001/mcp}
+      JWT_ISSUER: ${JWT_ISSUER:-http://keycloak:8080/realms/acme}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-acme-app}
+      KEYCLOAK_JWKS_URL: ${KEYCLOAK_JWKS_URL:-http://keycloak:8080/realms/acme/protocol/openid-connect/certs}
+      KEYCLOAK_URL: ${KEYCLOAK_URL:-http://keycloak:8080}
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM:-acme}
+      KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-acme-app}
     command:
       ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
     volumes:
@@ -136,10 +167,12 @@ services:
         condition: service_healthy
       keycloak:
         condition: service_healthy
+      litellm:
+        condition: service_healthy
       mcp:
         condition: service_healthy
-    # Liveness only — deliberately does NOT call the LLM, so the stack goes green on a
-    # fresh clone with an empty .env (no ANTHROPIC_API_KEY).
+    # Liveness only — deliberately does NOT call the LLM, so the stack goes green on a fresh
+    # clone with an empty .env (no GEMINI_API_KEY).
     healthcheck:
       test:
         ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health').read()"]

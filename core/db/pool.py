@@ -46,7 +46,14 @@ def get_pool() -> ConnectionPool:
                 "APP_DATABASE_URL is not set — the app connects as the least-privilege role."
             )
         _pool = ConnectionPool(
-            url, min_size=1, max_size=5, kwargs={"row_factory": dict_row}, open=False
+            url,
+            min_size=1,
+            max_size=5,
+            # Short connect timeout so a down DB fails fast (rather than hanging a tool call),
+            # and a bounded wait for a pooled connection.
+            kwargs={"row_factory": dict_row, "connect_timeout": 5},
+            timeout=8,
+            open=False,
         )
         _pool.open()
     return _pool

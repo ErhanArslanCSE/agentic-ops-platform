@@ -19,6 +19,11 @@ dependencies = [
     # Custom MCP server (the RBAC enforcement point). Pinned EXACTLY — the auth API churned
     # across 2.x/3.x, so the wiring is written against this installed source.
     "fastmcp==3.4.3",
+    # OpenAI-compatible client for the LiteLLM gateway (the loop talks to ONE endpoint;
+    # LiteLLM routes to the configured provider). Not a vendor lock-in — it's the gateway API.
+    "openai>=1.60,<2",
+    # Redis client for ephemeral conversation/session memory (never authz).
+    "redis>=5.2,<6",
 ]
 
 [dependency-groups]

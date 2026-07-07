@@ -1,0 +1,99 @@
+"""Provider gateway client — the app talks to ONE LiteLLM endpoint (ADR-0004).
+
+Provider-agnostic by construction: the app requests a ROUTE NAME (LLM_PROVIDER: cloud/local)
+and LiteLLM maps it to the configured vendor/model. The app authenticates with
+LITELLM_MASTER_KEY and never holds a model-vendor key (that is confined to the gateway
+service). Every call carries an explicit timeout and a bounded backoff retry on transient
+provider errors (429 quota / 5xx high-demand) so a slow/unreachable provider fails fast
+rather than hanging the loop.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import time
+from dataclasses import dataclass, field
+from typing import Any
+
+from openai import (
+    APIConnectionError,
+    APITimeoutError,
+    InternalServerError,
+    OpenAI,
+    RateLimitError,
+)
+
+logger = logging.getLogger("llm")
+
+_TRANSIENT = (RateLimitError, InternalServerError, APIConnectionError, APITimeoutError)
+
+
+class GatewayError(Exception):
+    """Raised when a gateway call fails after exhausting bounded retries."""
+
+
+@dataclass
+class LLMResponse:
+    text: str | None = None
+    # [{"id": str, "name": str, "arguments": dict}] — tool calls the model requested.
+    tool_calls: list[dict[str, Any]] = field(default_factory=list)
+
+
+class LLMGateway:
+    def __init__(
+        self,
+        *,
+        base_url: str | None = None,
+        api_key: str | None = None,
+        model: str | None = None,
+        timeout: float = 20.0,
+        max_retries: int = 4,
+    ) -> None:
+        self._client = OpenAI(
+            base_url=base_url or os.environ["LITELLM_BASE_URL"],
+            api_key=api_key or os.environ["LITELLM_MASTER_KEY"],
+            timeout=timeout,
+            max_retries=0,  # we own the retry loop for visibility/control
+        )
+        # The model is the ROUTE NAME (LLM_PROVIDER); LiteLLM maps it to a concrete model.
+        self._model = model or os.environ.get("LLM_PROVIDER", "cloud")
+        self._max_retries = max_retries
+
+    def chat(self, messages: list[dict], tool_specs: list[dict] | None = None) -> LLMResponse:
+        """One provider round-trip. Returns the model's text or the tool calls it requested."""
+        attempt = 0
+        while True:
+            try:
+                resp = self._client.chat.completions.create(
+                    model=self._model,
+                    messages=messages,
+                    tools=tool_specs or None,
+                    temperature=0,
+                )
+                break
+            except _TRANSIENT as exc:
+                attempt += 1
+                if attempt > self._max_retries:
+                    raise GatewayError(
+                        f"gateway call failed after {attempt} attempts: {exc}"
+                    ) from exc
+                backoff = min(2**attempt, 8) * 0.5
+                logger.warning(
+                    "gateway transient error (%s); retry %d in %.1fs",
+                    type(exc).__name__,
+                    attempt,
+                    backoff,
+                )
+                time.sleep(backoff)
+
+        message = resp.choices[0].message
+        tool_calls: list[dict[str, Any]] = []
+        for call in message.tool_calls or []:
+            try:
+                args = json.loads(call.function.arguments or "{}")
+            except json.JSONDecodeError:
+                args = {}
+            tool_calls.append({"id": call.id, "name": call.function.name, "arguments": args})
+        return LLMResponse(text=message.content, tool_calls=tool_calls)

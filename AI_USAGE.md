@@ -316,3 +316,28 @@ important review in the build.)_
 
 **Hallucinations or errors caught.** _(fill in — e.g. the row_ids-across-call_next threading trap that drove
 the registrar-wrapper design over a split middleware; the .env drift where APP_DATABASE_URL was missing.)_
+
+## 2026-07-07 — LiteLLM gateway + hand-rolled agent loop; vertical slice (step 09)
+
+**Delegated.** Part A — the audit `prev_hash` hash-chain (`core/audit/chain.py` + writer, advisory-lock
+serialized, `scripts/verify-audit-chain.py` + `make verify-audit-chain`), upgrading the trail from
+tamper-resistant to tamper-evident. Part B — the LiteLLM gateway as a pinned compose service (cloud route =
+`gemini/gemini-2.5-flash-lite`; `GEMINI_API_KEY` confined to the gateway via explicit per-service
+`environment:` — the app/mcp verified NOT to receive it); `core/llm/gateway.py` (OpenAI-compatible client,
+timeout + bounded backoff on 429/5xx), `core/agent/loop.py` (hand-rolled bounded loop: fresh MCP client per
+turn forwarding the token, tool output delimited as untrusted data, max-iter + wall-clock budget, loop-error
+→ audit ERROR), `core/memory/session.py` (Redis conversation only, namespaced by user_id, TTL, truncated),
+`domains/acme/prompts/system.md`, `scripts/vertical-slice.py`. Provider reframe: Gemini is the cloud vendor
+(prompt 09's direct-anthropic-SDK wording was pre-ADR-0004); RunPod dropped entirely (self-hosted = an
+endpoint the operator controls, genuinely sovereign) — scrubbed across the shippable docs + gitleaks + the
+shippable-doc skill. Verify-first proved LiteLLM→Gemini function-calling passthrough before the loop was
+built. Verified live: dynamic tool selection (get_open_issues → summarize_issue_history), grounded row-cited
+answer, audit rows, break-the-DB soft-error (no fabrication), tamper-break of the chain.
+
+**Reviewed / rewrote by hand.** _(fill in — the stop condition + max-iter/wall-clock cap; tool output as
+delimited data; key confinement proven not asserted; grounding is by-construction + eval, not the prompt;
+the honest self-hosted-sovereignty reframe.)_
+
+**Hallucinations or errors caught.** _(fill in — e.g. the ruff-strips-newly-added-import trap that only the
+live path catches; the break-the-DB behaviour degrading via the wall-clock budget rather than a clean
+tool-failure message.)_

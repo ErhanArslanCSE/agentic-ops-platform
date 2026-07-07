@@ -1,0 +1,30 @@
+# LiteLLM proxy config — the single provider gateway (ADR-0004).
+#
+# The app requests a model by ROUTE NAME (= LLM_PROVIDER: "cloud" or "local"), and LiteLLM
+# maps it to a concrete provider/model here. That indirection is the provider-agnostic seam:
+# swapping the cloud vendor (Gemini -> Claude/OpenAI/Azure/Bedrock/vLLM) is a one-line change
+# to `model:` + the api-key env var — no application code changes.
+#
+# Keys are read from the environment (os.environ/...), which docker-compose injects ONLY into
+# THIS service. The app authenticates to the gateway with LITELLM_MASTER_KEY and never sees a
+# model-vendor key.
+
+model_list:
+  # Cloud route. Pinned to gemini-2.5-flash-lite: it does correct function-calling and,
+  # unlike 2.5-flash / 2.0-flash, is not quota-blocked on this project's key.
+  - model_name: cloud
+    litellm_params:
+      model: gemini/gemini-2.5-flash-lite
+      api_key: os.environ/GEMINI_API_KEY
+
+  # Local/self-hosted route (an OpenAI-compatible endpoint) is wired in step 10.
+
+litellm_settings:
+  # One server-side retry on transient provider errors (429 quota / 503 high-demand). Kept low
+  # so it doesn't compound with the app gateway's own retries; the agent loop's per-call
+  # asyncio timeout against the remaining wall-clock budget is the hard ceiling either way.
+  num_retries: 1
+  request_timeout: 20
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
