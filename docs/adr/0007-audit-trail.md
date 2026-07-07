@@ -38,9 +38,13 @@ table, not asserted by the model. For a denied attempt, the eval asserts the `DE
   this is the audit trail's own secrets posture, distinct from trace redaction ([ADR-0005](0005-observability-stack.md)).
 - Because the trail is the eval oracle, it must exist from the moment tools exist; deferring it would leave
   the eval nothing deterministic to assert against.
-- Boundary of the control: the trail records what happened and makes tampering *evident*; it is not
-  tamper-*proof*, and it is not a real-time alerting system. Turning tamper-evidence into prevention, or
-  adding alerting, is future work, not claimed here.
+- Boundary of the control: the guarantee is **immutable-after-write** — once a row is written, the app role
+  cannot alter or delete it (proven by `make audit-immutable`). It does **not** guarantee row-content
+  *authenticity at write time*: the app supplies `user_id`/`role`/etc., so a buggy or compromised app could
+  INSERT a row with a spoofed `user_id` — it simply can never change or remove it afterwards. The `prev_hash`
+  chain (append-only hash of the previous row) is the designed-for upgrade that makes *content* tampering
+  evident too; verifying that chain is future work, not claimed here. The trail is also not a real-time
+  alerting system.
 
 ---
 

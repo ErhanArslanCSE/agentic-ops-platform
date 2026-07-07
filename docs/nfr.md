@@ -37,8 +37,11 @@ revoked), not an app convention. The trail doubles as the eval oracle.
 **How it's checked.** The eval will assert the expected audit rows exist — an allowed call's row, and a
 denied attempt's `DENIED` row — rather than trusting the model's account. See [ADR-0007](adr/0007-audit-trail.md).
 
-**Boundary.** The trail makes tampering *evident* (optionally via a `prev_hash` chain); it is not
-tamper-*proof*, and it is not a real-time alerting system.
+**Boundary.** The guarantee is **immutable-after-write**: once written, the app role cannot alter or delete a
+row (proven by `make audit-immutable`). It does not guarantee *content authenticity at write time* — the app
+supplies `user_id`/`role`, so a compromised app could insert a spoofed row, but never change or remove it.
+The `prev_hash` chain is the designed-for upgrade that makes content tampering evident; verifying it, and any
+real-time alerting, is future work — not claimed here.
 
 ## Data residency
 

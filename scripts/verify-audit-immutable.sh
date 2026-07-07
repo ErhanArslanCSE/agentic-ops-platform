@@ -7,9 +7,11 @@
 #   2. that user CAN INSERT into audit_log;
 #   3. that user CANNOT UPDATE / DELETE / TRUNCATE audit_log.
 #
-# psql runs inside the postgres container over the local socket (trust auth), so what is
-# being tested is the ROLE's grants, independent of how the app connects. Exit non-zero on
-# any wrong outcome.
+# Scope: this proves the ROLE's grants (the role named in APP_DATABASE_URL is least-privileged
+# and cannot mutate audit_log). It does NOT by itself prove the running app process connects
+# as that role — that holds once the app wires APP_DATABASE_URL (step 07+). psql runs inside
+# the postgres container over the local socket (trust auth), so grants are what's tested,
+# independent of how the app connects. Exit non-zero on any wrong outcome.
 set -euo pipefail
 
 COMPOSE="docker compose"
