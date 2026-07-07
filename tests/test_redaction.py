@@ -86,6 +86,24 @@ def test_status_description_from_a_propagated_exception_is_redacted_on_export():
     assert "postgresql://[REDACTED]" in desc
 
 
+def test_span_name_and_resource_attributes_are_redacted_on_export():
+    """Every free-text surface, incl. the span name and resource attributes (safe today, covered
+    so a future refactor interpolating an argument into either can't leak)."""
+    from opentelemetry.sdk.resources import Resource
+
+    memory = InMemorySpanExporter()
+    provider = TracerProvider(
+        resource=Resource.create({"service.name": "app", "note": SENTINEL_EMAIL})
+    )
+    provider.add_span_processor(SimpleSpanProcessor(RedactingSpanExporter(memory)))
+    span = provider.get_tracer("test").start_span(f"tool.for.{SENTINEL_EMAIL}")
+    span.end()
+    provider.force_flush()
+    exported = memory.get_finished_spans()[0]
+    assert SENTINEL_EMAIL not in exported.name and "[REDACTED_EMAIL]" in exported.name
+    assert SENTINEL_EMAIL not in repr(dict(exported.resource.attributes))
+
+
 def test_log_filter_scrubs_message_args_and_exception_traceback():
     """The defensive log-side filter: message %-args and any exc_info traceback are scrubbed."""
     import logging

@@ -466,5 +466,11 @@ NER is the designed-for upgrade behind the same seam; raw rows stay un-redacted 
 configures only its own loggers, so the `tool` logger's INFO lines were dropped by the default root handler.
 Caught by grepping the container logs (they were empty); fixed by giving the logger its own stdout handler.
 
+A second independent adversarial pass (planted secrets on every span surface with real traced Gemini calls +
+real DB PII) found zero raw secrets reaching Phoenix — and two cheap completeness touches to remove the only
+asterisks on "every surface": redact the span **name** (the one surface that reached Phoenix raw in a forced
+test — safe today with API-constrained tool names, but refactor-proof now) and the **resource** attributes
+(app sets only `service.name` today). Both covered + regression-tested; live pipeline re-confirmed intact.
+
 **Reviewed / rewrote by hand.** _(fill in — the export-path-not-on_end decision; generic-scrub-not-allowlist;
-scrub events incl. exceptions; hygiene-not-DLP honesty; Phoenix drop-order; raw-rows-in-Postgres distinction.)_
+scrub events/status/name/resource; hygiene-not-DLP honesty; Phoenix drop-order; raw-rows-in-Postgres.)_

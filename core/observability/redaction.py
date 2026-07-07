@@ -24,7 +24,9 @@ _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/\-]+=*"), "Bearer [REDACTED]"),
     # Authorization: Basic <base64>
     (re.compile(r"(?i)\bbasic\s+[A-Za-z0-9+/]+=*"), "Basic [REDACTED]"),
-    # A bare JWT (header.payload.signature), even without a "Bearer" prefix.
+    # A bare JWT (header.payload.signature), even without a "Bearer" prefix. The {5,} per-segment
+    # minimum is comfortably met by real Keycloak tokens (header+payload are hundreds of chars); a
+    # pathologically short "eyJ.a.b" is a test-construction artifact, not a practical token.
     (re.compile(r"\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]+"), "[REDACTED_JWT]"),
     # Common provider API-key / token shapes with distinctive prefixes.
     (re.compile(r"\b(?:sk|pk|rk)-[A-Za-z0-9]{16,}"), "[REDACTED_KEY]"),  # OpenAI/Stripe-style

@@ -16,6 +16,7 @@ from __future__ import annotations
 from typing import Sequence
 
 from opentelemetry.sdk.trace import Event, ReadableSpan
+from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 from opentelemetry.trace import Link, Status
 
@@ -24,17 +25,20 @@ from core.observability.redaction import redact_attributes, redact_text
 
 class _RedactedSpan:
     """A read-through proxy over a ReadableSpan that returns redacted views of EVERY field the
-    OTLP encoder reads which can carry free text — attributes, events, links, and the status
-    description — and delegates the rest to the wrapped span.
+    OTLP encoder reads which can carry free text — name, attributes, events, links, status
+    description, and resource attributes — and delegates the rest to the wrapped span.
 
     `status.description` matters: OTel's default `set_status_on_exception` writes the raw
     `f"{type}: {exc}"` when an exception propagates out of a span's `with` block, so a DB/transport
-    error carrying a DSN or token would otherwise ship to Phoenix unredacted."""
+    error carrying a DSN or token would otherwise ship to Phoenix unredacted. `name` and `resource`
+    are safe today (API-constrained tool names; app sets only `service.name`) but are covered so a
+    future refactor that interpolates an argument into either can't silently leak."""
 
-    __slots__ = ("_span", "_attributes", "_events", "_links", "_status")
+    __slots__ = ("_span", "_name", "_attributes", "_events", "_links", "_status", "_resource")
 
     def __init__(self, span: ReadableSpan) -> None:
         self._span = span
+        self._name = redact_text(span.name) if span.name else span.name
         self._attributes = redact_attributes(span.attributes)
         self._events = tuple(
             Event(e.name, redact_attributes(e.attributes), e.timestamp) for e in (span.events or ())
@@ -48,6 +52,14 @@ class _RedactedSpan:
                 status_code=status.status_code, description=redact_text(status.description)
             )
         self._status = status
+        res = span.resource
+        self._resource = (
+            Resource(redact_attributes(res.attributes), res.schema_url) if res is not None else res
+        )
+
+    @property
+    def name(self):
+        return self._name
 
     @property
     def attributes(self):
@@ -64,6 +76,10 @@ class _RedactedSpan:
     @property
     def status(self):
         return self._status
+
+    @property
+    def resource(self):
+        return self._resource
 
     def __getattr__(self, name):
         return getattr(self._span, name)
