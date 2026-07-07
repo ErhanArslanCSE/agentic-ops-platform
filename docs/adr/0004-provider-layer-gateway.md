@@ -37,8 +37,10 @@ tension.
   sovereign with one config line), not that a specific sovereign deployment is demonstrated in this build,
   which exercises the cloud (Gemini) route live and **wires the self-hosted route** (`openai/<model>` via
   `OLLAMA_BASE_URL`) — it registers in the gateway and `LLM_PROVIDER=local` resolves to it, but no endpoint is
-  provisioned here, so generation against a controlled endpoint is the operator's to run. Data minimisation
-  applies on top: send only the fields a call needs to any external model, not whole rows.
+  provisioned here, so generation against a controlled endpoint is the operator's to run. Partial data
+  minimisation applies on top: tools return projected column sets (not `SELECT *`) with sensitive fields
+  role-masked, so a bounded projection reaches the model — dynamic per-call field-minimization is designed-for,
+  not built.
 - Boundary of the control: routing model calls through a gateway does not weaken authorization. A worse or
   compromised model cannot escalate privilege, because authorization is deterministic and server-side at the
   tool boundary ([ADR-0003](0003-rbac-enforcement-point.md)) and is independent of which provider answered.

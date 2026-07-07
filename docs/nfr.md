@@ -90,8 +90,10 @@ Postgres deliberately** (audit integrity: the audit trail and the eval oracle ne
 ## Data residency
 
 **Target.** The deployment can meet a data-residency constraint by configuration alone: the `LLM_PROVIDER`
-flag routes model calls to a cloud provider or a self-hosted one with no code change. Data minimisation
-applies — only the fields a call needs go to any external model, not whole rows.
+flag routes model calls to a cloud provider or a self-hosted one with no code change. Partial data
+minimisation: tools return projected column sets (not `SELECT *`) with sensitive fields role-masked, so a
+bounded projection — not raw tables — reaches the model. Dynamic per-call field-minimization is designed-for,
+not built (see *Production concerns*).
 
 **Boundary — stated precisely, not overclaimed.** In cloud mode, data goes to Google (Gemini, a US model
 vendor) and is **not** sovereign. In self-hosted mode, the LLM is any OpenAI-compatible endpoint the operator
@@ -165,6 +167,10 @@ would trigger building it.
   not which *records* within a tool's scope (a `sales_user` can read any customer, not only assigned
   accounts). Trigger: multi-tenant data or a need-to-know requirement — add a per-row owner/tenant predicate
   to the tool queries. See [ADR-0009](adr/0009-security-posture-containment.md).
+- **Dynamic per-call field-minimization to the external model.** Today tools return a fixed projected column
+  set (not `SELECT *`) and role-mask sensitive fields, but the whole projection goes into the LLM context —
+  there's no per-call "send only the fields THIS step needs." Trigger: a stricter data-residency/PII posture
+  toward the cloud vendor — project the tool result to the minimal field set before the gateway call.
 - **A secret manager.** Secrets are a gitignored `.env` plus commit-time scanning; there is no managed secret
   store with rotation. Trigger: any deployment beyond a single operator, where shared access and rotation
   make a flat file insufficient. See [ADR-0006](adr/0006-secrets-approach.md).

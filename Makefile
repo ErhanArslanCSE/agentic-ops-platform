@@ -54,7 +54,7 @@ verify: ## Bring the stack up healthy and prove the seam + audit immutability ho
 	$(MAKE) audit-immutable
 
 test: ## Run integration tests against the live stack (host-reachable acme_app URL)
-	# Defaults to localhost:5432 (a fresh machine). If a local override remaps the
+	# Defaults to localhost:5432 (a fresh checkout on standard ports). If a local override remaps the
 	# Postgres host port (e.g. 15432), run: APP_DATABASE_URL=postgresql://acme_app:acme_app-dev-throwaway@localhost:15432/acme make test
 	APP_DATABASE_URL="$${APP_DATABASE_URL:-postgresql://acme_app:acme_app-dev-throwaway@localhost:5432/acme}" \
 		uv run --frozen pytest -m integration -q

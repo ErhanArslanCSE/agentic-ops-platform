@@ -60,8 +60,10 @@ the JWTs (JWKS); OTel spans are redacted before reaching Phoenix. -->
 The only external hop is the model call, and it is a deliberate, configurable choice:
 
 - **`LLM_PROVIDER=cloud`** → the LiteLLM gateway calls **Google Gemini**. Data leaves the deployment to a
-  **US model vendor; this is NOT sovereign.** Only the fields a call needs are sent (data minimisation), never
-  whole rows, and the vendor key is confined to the gateway service (never the app/MCP).
+  **US model vendor; this is NOT sovereign.** The vendor key is confined to the gateway service (never the
+  app/MCP), and tools return *projected column sets* (not `SELECT *`) with sensitive fields role-masked, so a
+  bounded projection reaches the model rather than raw tables. Note: that projection is per-tool, not
+  per-call — aggressive field-level data-minimization to the external model is designed-for, not built.
 - **`LLM_PROVIDER=local`** → the gateway calls a **self-hosted, OpenAI-compatible endpoint you control**
   (on-prem / your VPC) — **genuinely sovereign, no third-party GPU.** This route is **wired & ready but not
   provisioned** in this build (no endpoint stood up); the claim is deployment **portability** — the same code
@@ -96,10 +98,10 @@ deliberately not built, is recorded in [`docs/adr/`](./docs/adr/).
 
 ## Setup
 
-**What you provide:** just a **`GEMINI_API_KEY`** in `.env` to run the cloud demo live — nothing
+**What you provide to run it:** just a **`GEMINI_API_KEY`** in `.env` to run the cloud demo live — nothing
 else. The dev-only Keycloak/Postgres/Redis credentials ship in `.env.example`. The self-hosted (sovereign) leg
 needs no key and is evidenced by the committed [`eval/results/`](./eval/results/) matrix + the "wired, not
-provisioned" note, since a self-hosted endpoint won't be stood up at grading time.
+provisioned" note, since a self-hosted endpoint is not stood up in this build.
 
 1. Copy `.env.example` to `.env` and paste your own model API key (`GEMINI_API_KEY`; swap for another
    vendor's key + model in `litellm/config.yaml` to route the cloud path elsewhere). The key is injected
