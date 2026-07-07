@@ -93,6 +93,25 @@ def test_direct_skill_invocation_audits_every_underlying_access():
     ), "the gather did not audit per-access (monolithic collapse)"
 
 
+def test_misspelled_name_resolves_to_the_same_risk_as_the_correct_spelling():
+    """The fuzzy match (get_customer_profile) must not silently downgrade risk: a typo'd
+    customer name yields the SAME risk_level and the SAME open issues as the exact spelling —
+    because the skill threads the DB-resolved name through every downstream access."""
+    token = _get_token("support")
+
+    def summary(name: str) -> dict:
+        result = asyncio.run(_call(token, "escalation_summary", {"customer_name": name}))
+        assert not result.is_error, f"escalation_summary({name!r}) should be ALLOWED"
+        return json.loads(result.content[0].text)["data"]
+
+    correct = summary("Globex Corporation")
+    typo = summary("Globx Corporaton")  # misspelled — resolved via pg_trgm fuzzy match
+
+    assert correct["risk_level"] == typo["risk_level"] == "Critical"
+    assert correct["grounded_row_ids"]["issues"] == typo["grounded_row_ids"]["issues"]
+    assert typo["grounded_row_ids"]["issues"], "typo path must find the real customer's issues"
+
+
 def test_skill_denied_for_unentitled_would_be_audited():
     """escalation_summary requires a known role; a token with no matching role is DENIED with a
     DENIED audit row (fail-closed), same as any governed tool."""

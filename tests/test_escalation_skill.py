@@ -110,11 +110,16 @@ def test_output_shape_and_risk_level_is_one_of_four():
         "risk_level",
         "recommended_next_action",
         "missing_info",
+        "grounded_row_ids",
     }
     assert data["risk_level"] in RISK_LEVELS
     assert data["risk_level"] == "Critical"  # aged (40d) urgent issue
     assert data["missing_info"]  # a real, non-empty gap (the stale issue)
-    assert r.row_ids == {"customers": [7], "issues": [101], "issue_updates": [1001]}
+    assert (
+        data["grounded_row_ids"]
+        == r.row_ids
+        == {"customers": [7], "issues": [101], "issue_updates": [1001]}
+    )
 
 
 def test_missing_contact_is_flagged():

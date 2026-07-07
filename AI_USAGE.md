@@ -389,13 +389,20 @@ transaction and passes an `invoke` that routes every underlying access back thro
 direct invocation produces the SAME per-access audit rows as an agent-mediated one (proven live:
 get_customer_profile + get_open_issues + summarize×N + escalation_summary, no monolithic collapse), with no
 nested transactions. Injection-IMMUNE by construction: the workflow reads only structured fields (priority,
-count, timestamps, contact-presence) and never the free-text notes; verified live that the seeded canary in
-issue 102's notes did not move the Critical assessment. Risk is a stated four-value heuristic (reviewed by
-hand). Verified: 57 unit + 36 integration green; chain intact through the skill's writes. Two
-code-reviewer findings folded in: (1) a distinct `_GovernedAccessError` so a skill that raises
-on its own still gets an ERROR audit row (a plain `ToolError` no longer silently skips the
-skill's audit); (2) dropped the free-text issue `subject` from the summary so the output is
-provably free of DB free-text, not just the notes.
+count, timestamps, contact-presence) and never any free-text column; verified live that the seeded canary in
+issue 101's note (issue_updates row 1006) did not move the Critical assessment. Risk is a stated four-value
+heuristic (reviewed by hand). Two code-reviewer findings folded in at build time: (1) a distinct
+`_GovernedAccessError` so a skill that raises on its own still gets an ERROR audit row; (2) dropped the
+free-text issue `subject` from the summary so the output is provably free of DB free-text, not just notes.
+
+A later adversarial pass caught a [HIGH] correctness bug, fixed in a step-11 hardening commit: the skill
+resolved the customer via the fuzzy `get_customer_profile` but then queried the exact-match-only
+`get_open_issues` with the RAW arg — so a misspelled name (`Globx Corporaton`) found no issues and reported a
+falsely-Low risk for a Critical customer. Fix: resolve the identity ONCE and thread the DB-resolved name
+through every downstream access (and into the summary), fail loudly if the resolved customer then can't be
+found. Also surfaced `grounded_row_ids` under the documented name, added a misspelled-name regression test,
+and added unit proofs of the confused-deputy defense. Verified: 59 unit + 35 integration green; chain intact;
+`Globex Corporation` and `Globx Corporaton` now yield the identical Critical assessment and issue set.
 
 **Reviewed / rewrote by hand.** _(fill in — the risk thresholds; the "same audit rows direct==agent" as the
 enforcement invariant; structured-fields-only as the injection defence; what makes it a Skill not a prompt.)_

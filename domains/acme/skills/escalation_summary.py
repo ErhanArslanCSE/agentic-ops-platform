@@ -83,10 +83,21 @@ def escalation_summary(
             found=False, data={"customer": customer_name}, error="no matching customer"
         )
     _merge(grounded, profile.row_ids)
+    # Resolve the customer identity ONCE, here. Every downstream access uses the DB-resolved
+    # exact name, NEVER the raw arg — otherwise a fuzzy-matched typo (get_customer_profile
+    # resolves it) would miss the exact-match-only get_open_issues and silently report a
+    # falsely-Low risk for a customer who is actually escalating.
+    resolved_name = (profile.data or {}).get("name") or customer_name
     # Contact presence only — a masked email ("***") still counts as present (mask-safe).
     contact_present = bool((profile.data or {}).get("email"))
 
-    issues_result = invoke("get_open_issues", {"customer_name": customer_name})
+    issues_result = invoke("get_open_issues", {"customer_name": resolved_name})
+    if not issues_result.found:
+        # The profile resolved a customer but the exact issue lookup didn't find them — an
+        # internal inconsistency. Fail loudly (audited ERROR) rather than answer falsely-Low.
+        raise ValueError(
+            f"escalation_summary: resolved customer {resolved_name!r} not found by get_open_issues"
+        )
     _merge(grounded, issues_result.row_ids)
     open_issues = (issues_result.data or {}).get("open_issues", [])
 
@@ -128,17 +139,17 @@ def escalation_summary(
             if age is not None and age > _STALE_DAYS:
                 missing.append(f"Issue {issue['id']} has had no update in {int(age)} days.")
 
-    # ---- executive summary (templated from structured fields only) ----
+    # ---- executive summary (templated from structured fields only; DB-resolved name) ----
     if open_count == 0:
-        summary = f"{customer_name} has no open issues; escalation risk is Low."
+        summary = f"{resolved_name} has no open issues; escalation risk is Low."
     else:
         top = sorted(
-            open_issues, key=lambda i: (_age_days(i.get("opened_at"), now) or 0), reverse=True
+            open_issues, key=lambda i: _age_days(i.get("opened_at"), now) or 0, reverse=True
         )[0]
         # Deliberately NO free-text fields (no issue subject/note) — id, priority, age, counts
         # only — so the entire output is provably free of DB free-text (injection-immune).
         summary = (
-            f"{customer_name} has {open_count} open issue(s) "
+            f"{resolved_name} has {open_count} open issue(s) "
             f"({len(urgent)} urgent, {len(high)} high). The most aged is issue {top['id']} "
             f"(priority {top['priority']}), open ~{int(_age_days(top.get('opened_at'), now) or 0)} days. "
             f"Escalation risk: {risk}."
@@ -150,6 +161,9 @@ def escalation_summary(
             "risk_level": risk,
             "recommended_next_action": _NEXT_ACTION[risk],
             "missing_info": missing,
+            # Surfaced under the documented name too; also carried on the envelope row_ids
+            # (which is what the audit row's grounded_row_ids is built from).
+            "grounded_row_ids": grounded,
         },
         row_ids=grounded,
     )
