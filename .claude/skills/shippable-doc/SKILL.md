@@ -1,7 +1,7 @@
 ---
 name: shippable-doc
 description: >-
-  Use when creating or editing any file that ships in this public repository and is read by a human — the
+  Use when creating or editing any file that ships in this repository and is read by a human — the
   README (especially the trade-offs, architecture, and data-flow sections), AI_USAGE.md, eval results and
   commentary, DOMAIN_PACK.md, SECURITY.md, or any other public-facing prose. Enforces the
   shippable-artifact voice (first-person, only personally-defensible claims), honest data-residency framing,

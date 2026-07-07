@@ -5,7 +5,7 @@
 ## Context
 
 Real credentials — model API keys, the database connection string, the self-hosted endpoint URL (which may
-carry an embedded token) — must never enter git history, logs, or traces. This is a public repository, so a
+carry an embedded token) — must never enter git history, logs, or traces. Because this ships publicly, a
 committed secret is not just a bug; it is published and has to be assumed compromised.
 
 ## Decision

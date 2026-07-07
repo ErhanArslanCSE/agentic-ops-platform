@@ -88,7 +88,7 @@ is lighter, mostly the voice + don't-leak-planning-language bar, that's fine.
 **Hallucinations or errors caught.** Nothing I'd call a hallucination, but two real public-repo leaks got
 caught this step and both are worth logging because it's the tooling doing its job. First, the
 `shippable-doc` skill I just wrote actually listed out the banned words in order to ban them — which itself
-trips the grep gate that keeps that kind of language out of the public repo. Reworded it to forbid the
+trips the grep gate that keeps that kind of language out of the shipped tree. Reworded it to forbid the
 register without spelling the words out. Second, the same scan turned up a leftover evaluation-framing word
 in the Phase-2 `/journal` command from earlier — my first scans matched a different word-form, so it slipped
 through.
