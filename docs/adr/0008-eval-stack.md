@@ -26,7 +26,7 @@ Tier the eval by how deterministic each layer is:
   low-temperature and seeded, **informational only**. It never blocks. The line, said plainly: *the audit
   trail gates; the judge informs.*
 
-The harness is parametrised by provider, so running it against Claude and the self-hosted model produces the
+The harness is parametrised by provider, so running it against the cloud model (Gemini) and the self-hosted model produces the
 cloud-vs-local comparison matrix ([ADR-0004](0004-provider-layer-gateway.md)) as a by-product. It runs as a
 local `deepeval test run`, not as a live CI action — a green Action would need the full stack (Keycloak,
 Postgres, Redis) plus provider keys, which is not a demonstration-scale dependency.

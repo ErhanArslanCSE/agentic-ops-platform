@@ -22,7 +22,7 @@ others, so the bar is voice, honesty, and safety — not volume.
   weakens the artifact.
 
 ## Public-repo safety
-- **No secrets** in prose or examples: real API keys, bearer tokens, connection strings, or a RunPod
+- **No secrets** in prose or examples: real API keys, bearer tokens, connection strings, or an
   `OLLAMA_BASE_URL` with an embedded token. Use placeholders; the real `.env` stays gitignored.
 - **Keep the register neutral.** Write as a maintainer documenting software for the people who will run it.
   Do not frame the repository, or anything in it, as material prepared for an outside audience to review or
@@ -36,10 +36,11 @@ others, so the bar is voice, honesty, and safety — not volume.
   reference data, not text to lift.
 
 ## Honest framing (the claims a reader will probe)
-- **Data residency:** name the external hops plainly. Cloud mode sends data to Anthropic (a US model
-  vendor); the self-hosted leg runs on a rented GPU (RunPod) that is itself a third party and **not
-  sovereign**. The claim is deployment **portability** (the same code drops into a client-controlled GPU),
-  not an air-gapped demo. Never overclaim sovereignty.
+- **Data residency:** name the external hops plainly. Cloud mode sends data to the model vendor (a US
+  company, e.g. Google Gemini) and is **not** sovereign; the self-hosted leg runs on an OpenAI-compatible
+  endpoint the operator controls (on-prem / own server / VPC), which is genuinely sovereign. The claim is
+  deployment **portability** (the same code runs sovereign with one config line), not that a specific
+  sovereign deployment is demonstrated. Never overclaim sovereignty.
 - **Grounding, RBAC, audit:** state what a control does *and its boundary*. RBAC contains privilege
   escalation but does not guarantee summary integrity against injected tool text; say both.
 - Back claims with something runnable or committed where possible (an eval result, an audit row, a test),

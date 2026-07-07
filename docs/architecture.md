@@ -42,12 +42,12 @@ implementation state, not its container state.
 | **Keycloak** | Real authentication. Realm imported from config with three roles and test users. | planned |
 | **LiteLLM gateway** | One endpoint the app talks to; routes to the configured provider. Captures per-call token and cost. | planned |
 | **Arize Phoenix** | Trace viewer for the OpenTelemetry spans emitted by the agent and tool calls. | planned |
-| **Self-hosted LLM (remote)** | An OpenAI-compatible endpoint (Ollama on a rented GPU). Not part of the local compose set — reached over the network when `LLM_PROVIDER` selects it. | planned |
+| **Self-hosted LLM (remote)** | An OpenAI-compatible endpoint (Ollama/vLLM) the operator controls. Not part of the local compose set — reached over the network when `LLM_PROVIDER` selects it. | planned |
 
 The self-hosted model is deliberately *not* a local compose service: there's no local GPU, so the
-self-hosted leg is a remote OpenAI-compatible endpoint. What has to be portable is the topology, not the
-box's location — the same configuration points at a client-controlled GPU with no code change. See §6 on
-data residency.
+self-hosted leg is a remote OpenAI-compatible endpoint the operator controls (on-prem / own server / VPC).
+What has to be portable is the topology, not the box's location — the same configuration points at a
+controlled endpoint with no code change. See §6 on data residency.
 
 ---
 
@@ -78,7 +78,7 @@ A user question flows through the system like this:
    path before spans reach Phoenix (see §5).
 
 > **Diagram slot.** A component-and-data-flow diagram belongs here, showing the seven steps above with the
-> trust boundary drawn at the MCP tool handler and the two external hops (Anthropic in cloud mode; the
+> trust boundary drawn at the MCP tool handler and the two external hops (Google Gemini in cloud mode; the
 > rented GPU in self-hosted mode) marked explicitly. *To be added.*
 
 ---
@@ -144,21 +144,24 @@ confirm no token or PII is present. See [ADR-0005](adr/0005-observability-stack.
 The app talks to **one** LiteLLM gateway endpoint. The gateway routes to the configured provider, selected by
 the `LLM_PROVIDER` environment variable. It is wired for two backends and can route to others by config:
 
-- **Claude (cloud)** — the primary demo path.
-- **Self-hosted, OpenAI-compatible** — an Ollama endpoint on a GPU I control (a rented RunPod GPU in this
-  build). The "self-hosted" leg is just an OpenAI-compatible `base_url`, so a local Ollama, a rented GPU, or
-  a vLLM cluster are all the same configuration.
+- **Google Gemini (cloud)** — the demo path (`gemini-2.5-flash-lite`). The cloud vendor is a one-line config
+  change (Claude / OpenAI / Azure / Bedrock all work by config); the seam, not the specific vendor, is the point.
+- **Self-hosted, OpenAI-compatible** — an Ollama (or vLLM) endpoint the operator controls, on-prem or in
+  their own VPC. The "self-hosted" leg is just an OpenAI-compatible `base_url` (`OLLAMA_BASE_URL`), so a
+  local Ollama, an on-prem server, or a vLLM cluster are all the same configuration (wired in step 10).
 
 Per-call token and cost tracking is captured at the gateway, so it works the same regardless of provider.
 
 **Honest framing of what leaves where.** The `LLM_PROVIDER` flag is the data-residency control, and I want to
 be precise about it rather than overclaim:
 
-- In **cloud mode**, customer data goes to Anthropic — a US model vendor. This is explicitly *not* sovereign.
-- In **self-hosted mode**, data goes to a GPU I control. In this build that GPU is rented on RunPod, which is
-  itself a third party and **not** sovereign either — it stands in for "any GPU the client controls." The
-  claim is deployment **portability**: the same code and model drop into the client's own VPC or on-prem GPU
-  with no change, only the location of the box moves.
+- In **cloud mode**, customer data goes to Google (Gemini) — a US model vendor. This is explicitly *not*
+  sovereign. (Data minimisation applies: only the fields a call needs are sent, via `core.tools.projection`.)
+- In **self-hosted mode**, data goes to an endpoint the operator controls — on-prem, their own server, or
+  their VPC — which is **genuinely sovereign** (no third-party GPU). The claim is deployment **portability**:
+  the same code runs against a controlled endpoint with one config line. This build exercises the cloud
+  (Gemini) route live; the self-hosted route is the same path against a controlled `OLLAMA_BASE_URL` (step
+  10), so what is demonstrated is the seam, not a specific sovereign deployment.
 
 Data minimisation applies on top: send only the fields a call needs to any external model, not whole rows.
 

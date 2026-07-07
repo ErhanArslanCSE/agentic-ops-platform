@@ -14,7 +14,7 @@ cloud model and a self-hosted endpoint so data residency is a configuration choi
 ## Architecture
 
 _To be documented as the components land: FastAPI app, custom MCP server (the RBAC enforcement point),
-PostgreSQL, Redis, Keycloak, a LiteLLM gateway routing to Claude or a self-hosted Ollama endpoint, and
+PostgreSQL, Redis, Keycloak, a LiteLLM gateway routing to Google Gemini or a self-hosted Ollama endpoint, and
 OpenTelemetry → Arize Phoenix. An architecture diagram will accompany this section._
 
 ## Tech stack
@@ -23,7 +23,8 @@ The stack the platform is built on — chosen now, wired in as each component la
 [`docs/STATUS.md`](./docs/STATUS.md) for what exists today):
 
 - **App & UI** — FastAPI, Uvicorn, Jinja2 + HTMX (server-rendered; no SPA, no CSS framework).
-- **LLM gateway** — LiteLLM, routing to Claude (cloud) or a self-hosted OpenAI-compatible endpoint.
+- **LLM gateway** — LiteLLM, routing to Google Gemini (cloud) or a self-hosted OpenAI-compatible endpoint;
+  the cloud vendor (Claude / OpenAI / Azure / Bedrock / vLLM) is a one-line config change.
 - **Tools** — a custom MCP server (FastMCP), the RBAC enforcement point.
 - **Data** — PostgreSQL (via `psycopg`) as the system of record; Redis (via `redis-py`) as the ephemeral
   session/cache layer.
@@ -39,10 +40,11 @@ deliberately not built, is recorded in [`docs/adr/`](./docs/adr/).
 
 ## Setup
 
-1. Copy `.env.example` to `.env` and paste your own model API key (`ANTHROPIC_API_KEY`). The internal
-   service credentials carry dev-only defaults so the stack runs out of the box — they are not production
-   secrets, and production uses a secret manager. `LLM_PROVIDER` selects cloud vs. self-hosted, which is
-   the data-residency control.
+1. Copy `.env.example` to `.env` and paste your own model API key (`GEMINI_API_KEY`; swap for another
+   vendor's key + model in `litellm/config.yaml` to route the cloud path elsewhere). The key is injected
+   **only** into the LiteLLM gateway service — the app never receives it. The internal service credentials
+   carry dev-only defaults so the stack runs out of the box — they are not production secrets, and production
+   uses a secret manager. `LLM_PROVIDER` selects cloud vs. self-hosted, which is the data-residency control.
 2. `docker compose up` (or `make up`) brings up the local infrastructure — Postgres, Redis, Keycloak, the
    MCP server, the app, and Phoenix — each with a healthcheck, ordered so dependents wait for their
    dependencies. `make ps` shows the health column. As of this step the app and MCP services expose only a

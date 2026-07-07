@@ -5,9 +5,9 @@ stage). Build status is tracked in the roadmap and status docs.
 
 ## Context
 
-The platform has to be provider-agnostic: the same agent must run against a cloud model (Claude) or a
-self-hosted, OpenAI-compatible model, switched by configuration, so the deployment can meet a regulated
-client's data-residency constraint without a code change.
+The platform has to be provider-agnostic: the same agent must run against a cloud model (Google Gemini in
+this build) or a self-hosted, OpenAI-compatible model, switched by configuration, so the deployment can meet
+a regulated client's data-residency constraint without a code change.
 
 An earlier design put two SDK implementations (the official Anthropic SDK and an OpenAI-compatible SDK)
 behind a hand-written `LLMProvider` protocol inside the application. That works, but it means owning
@@ -32,11 +32,13 @@ tension.
 - Token and cost are captured at one place (the gateway), the same way for every provider, which is also
   where observability reads cost from ([ADR-0005](0005-observability-stack.md)).
 - The `LLM_PROVIDER` flag *is* the data-residency control, and the claim around it is deliberately precise:
-  in cloud mode, data goes to Anthropic (a US model vendor) and is **not** sovereign; in self-hosted mode,
-  data goes to a GPU I control — in this build a rented RunPod GPU, which is itself a third party and **not**
-  sovereign either, standing in for a client-controlled GPU. The claim is deployment **portability** (the
-  same code and model drop into the client's own VPC or on-prem GPU), not an air-gapped demo. Data
-  minimisation applies on top: send only the fields a call needs to any external model, not whole rows.
+  in cloud mode, data goes to Google (Gemini, a US model vendor) and is **not** sovereign; in self-hosted
+  mode, the LLM is an OpenAI-compatible endpoint the operator controls (on-prem / own server / VPC) —
+  genuinely sovereign, no third-party GPU. The claim is deployment **portability** (the same code runs
+  sovereign with one config line), not that a specific sovereign deployment is demonstrated in this build,
+  which exercises the cloud (Gemini) route live and wires the self-hosted route via `OLLAMA_BASE_URL` (step
+  10). Data minimisation applies on top: send only the fields a call needs to any external model, not whole
+  rows.
 - Boundary of the control: routing model calls through a gateway does not weaken authorization. A worse or
   compromised model cannot escalate privilege, because authorization is deterministic and server-side at the
   tool boundary ([ADR-0003](0003-rbac-enforcement-point.md)) and is independent of which provider answered.

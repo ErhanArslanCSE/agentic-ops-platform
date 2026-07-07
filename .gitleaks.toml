@@ -4,15 +4,15 @@
 [extend]
 useDefault = true
 
-# The self-hosted model endpoint (OLLAMA_BASE_URL) may point at a rented GPU whose
-# proxy URL carries credentials in the userinfo (https://user:token@host). Such a
-# URL is a live secret and must never be committed. .env.example ships a
-# credential-free localhost default; this rule catches anything that isn't.
+# The self-hosted model endpoint (OLLAMA_BASE_URL) may point at a controlled endpoint whose
+# proxy URL carries credentials in the userinfo (https://user:token@host). Such a URL is a
+# live secret and must never be committed. .env.example ships a credential-free localhost
+# default; this rule catches anything that isn't.
 [[rules]]
 id = "url-embedded-credentials"
-description = "URL carrying credentials in the userinfo (e.g. an OLLAMA_BASE_URL RunPod proxy token)"
+description = "URL carrying credentials in the userinfo (e.g. an OLLAMA_BASE_URL with an embedded token)"
 regex = '''https?://[^/\s:@]+:[^/\s@]+@[^/\s]+'''
-tags = ["secret", "url", "ollama", "runpod"]
+tags = ["secret", "url", "ollama"]
 
 # Ignore the credential-free example URL shipped in .env.example.
 [allowlist]

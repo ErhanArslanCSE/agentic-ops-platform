@@ -40,9 +40,12 @@ documentation must be defensible line by line against what the code actually doe
   grant** behind a trivial form / token-paste box plus a helper script; the realm is imported from config
   with **three roles** (`sales_user`, `support_user`, `admin`) and test users.
 - **Provider-agnostic LLM layer via a LiteLLM gateway** — the application talks to one gateway endpoint;
-  LiteLLM routes to the configured provider. It is wired for **Claude (cloud)** and a **self-hosted,
+  LiteLLM routes to the configured provider. It is wired for **Google Gemini (cloud)** and a **self-hosted,
   OpenAI-compatible Ollama endpoint**, switched by the `LLM_PROVIDER` environment variable, and can route to
-  any other provider by configuration. Per-call **token and cost tracking** is captured at the gateway.
+  any other provider (Claude / OpenAI / Azure / Bedrock / vLLM) by configuration — the cloud vendor is a
+  one-line change in `litellm/config.yaml`, not application code. The model-vendor key is confined to the
+  gateway service; the app authenticates to the gateway with a master key only. Per-call **token and cost
+  tracking** is captured at the gateway.
 - **Observability** — OpenTelemetry instrumentation of the agent and tool calls, viewed in **Arize
   Phoenix**. **Redaction runs in the export path, before spans reach Phoenix** (a wrapping exporter or
   OpenInference masking, not a `SpanProcessor.on_end`, which is a silent no-op), because auto-instrumentors
