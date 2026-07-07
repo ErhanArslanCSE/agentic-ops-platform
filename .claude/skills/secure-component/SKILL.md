@@ -70,6 +70,9 @@ impasse rule) rather than shipping a weaker invariant.
 - Free-text from the database (e.g. `issue_updates`) is **untrusted data**. Delimit it; never concatenate it
   into a prompt as instructions. Answers are grounded in tool output and cite row-ids; not-found is stated,
   not invented.
+- **Model output is untrusted too — render it escaped.** The Jinja UI escapes model completions; never emit
+  them as raw HTML or unsanitised markdown, or an injected `<script>` in a completion becomes XSS. See
+  ADR-0009 (security posture).
 
 ---
 
