@@ -7,13 +7,15 @@
   <script src="/static/htmx.min.js"></script>
   <style>
     :root { color-scheme: light dark; }
-    body { font-family: system-ui, sans-serif; max-width: 780px; margin: 1.5rem auto; padding: 0 1rem; line-height: 1.45; }
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 780px; margin: 1.5rem auto; padding: 0 1rem; line-height: 1.45; }
     header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid #8884; padding-bottom: .5rem; }
     .role { font-size: .85rem; }
     .role code { background: #8882; padding: .1rem .35rem; border-radius: .25rem; }
+    button { padding: .55rem .9rem; cursor: pointer; border: 1px solid #8886; border-radius: .35rem; background: #8881; font: inherit; }
+    button:hover { background: #8883; }
+    /* chat */
     form.chat { display: flex; gap: .5rem; margin: 1rem 0; }
     form.chat input[type=text] { flex: 1; padding: .5rem; }
-    button { padding: .5rem .9rem; cursor: pointer; }
     .msg { border: 1px solid #8884; border-radius: .4rem; padding: .6rem .8rem; margin: .8rem 0; }
     .msg .q { font-weight: 600; margin-bottom: .4rem; }
     .answer { white-space: pre-wrap; }
@@ -23,11 +25,25 @@
     .trace ol { margin: .3rem 0; padding-left: 1.2rem; }
     .out-ALLOWED { color: #1e7d34; font-weight: 600; }
     .out-DENIED, .out-error, .out-ERROR { color: #c0392b; font-weight: 600; }
-    .grounded { color: #555; }
-    .login { border: 1px solid #8884; border-radius: .4rem; padding: 1rem; }
-    .login label { display: block; margin: .5rem 0 .15rem; font-size: .9rem; }
-    .login input, .login textarea { width: 100%; padding: .45rem; box-sizing: border-box; }
-    .hint { font-size: .8rem; color: #666; }
+    .grounded { color: #777; }
+    .hint { font-size: .85rem; color: #777; }
+    /* login card */
+    .card { max-width: 420px; margin: 3rem auto; border: 1px solid #8884; border-radius: .6rem; padding: 1.5rem; box-shadow: 0 1px 8px #0000001a; }
+    .card h1 { font-size: 1.2rem; margin: 0 0 .25rem; }
+    .card .sub { color: #777; margin: 0 0 1.1rem; font-size: .9rem; }
+    .roles { display: flex; gap: .5rem; margin: 0 0 1rem; }
+    .roles form { flex: 1; margin: 0; }
+    .roles button { width: 100%; font-weight: 600; }
+    .divider { display: flex; align-items: center; gap: .6rem; color: #999; font-size: .78rem; margin: .75rem 0; }
+    .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: #8884; }
+    .manual label { display: block; margin: .5rem 0 .15rem; font-size: .85rem; }
+    .manual input { width: 100%; padding: .5rem; box-sizing: border-box; }
+    .manual button { width: 100%; margin-top: .8rem; }
+    details.advanced { margin-top: 1rem; }
+    details.advanced summary { cursor: pointer; color: #4a90d9; font-size: .85rem; }
+    details.advanced textarea { width: 100%; box-sizing: border-box; padding: .45rem; margin: .5rem 0; font-family: ui-monospace, monospace; }
+    details.advanced button { width: 100%; }
+    .note { font-size: .75rem; color: #999; margin: 1rem 0 0; text-align: center; }
   </style>
 </head>
 <body>
@@ -35,8 +51,8 @@
     <strong>Acme Operations Assistant</strong>
     {% if caller %}
       <span class="role">
-        <code>{{ caller.username }}</code>
-        roles: {% for r in caller.roles|sort %}<code>{{ r }}</code> {% endfor %}
+        signed in as <code>{{ caller.username }}</code> · roles:
+        {% for r in caller.roles|sort %}<code>{{ r }}</code> {% endfor %}
         <form method="post" action="/ui/logout" style="display:inline">
           <button type="submit">Log out</button>
         </form>
@@ -45,18 +61,41 @@
   </header>
 
   {% if not caller %}
-    <p class="hint">Log in with a test user (e.g. <code>sales</code> / <code>support</code> / <code>admin</code>,
-      password <code>&lt;user&gt;-dev-throwaway</code>) or paste a bearer token. No OIDC redirect.</p>
-    <form class="login" method="post" action="/ui/login">
-      <label for="u">Username</label>
-      <input id="u" name="username" autocomplete="username">
-      <label for="p">Password</label>
-      <input id="p" name="password" type="password" autocomplete="current-password">
-      <p class="hint">…or paste a token instead:</p>
-      <label for="t">Bearer token</label>
-      <textarea id="t" name="token" rows="2"></textarea>
-      <p><button type="submit">Log in</button></p>
-    </form>
+    <div class="card">
+      <h1>Sign in</h1>
+      <p class="sub">Internal ops assistant over customer &amp; issue data. Pick a role to see the RBAC contrast, or sign in manually.</p>
+
+      <div class="roles">
+        {% for u in ["sales", "support", "admin"] %}
+          <form method="post" action="/ui/login">
+            <input type="hidden" name="username" value="{{ u }}">
+            <input type="hidden" name="password" value="{{ u }}-dev-throwaway">
+            <button type="submit">{{ u }}</button>
+          </form>
+        {% endfor %}
+      </div>
+
+      <div class="divider">or sign in manually</div>
+
+      <form class="manual" method="post" action="/ui/login">
+        <label for="u">Username</label>
+        <input id="u" name="username" autocomplete="username">
+        <label for="p">Password</label>
+        <input id="p" name="password" type="password" autocomplete="current-password">
+        <button type="submit">Log in</button>
+      </form>
+
+      <details class="advanced">
+        <summary>Advanced: paste a bearer token</summary>
+        <form method="post" action="/ui/login">
+          <label for="t" class="hint">A validly-signed Keycloak access token:</label>
+          <textarea id="t" name="token" rows="3"></textarea>
+          <button type="submit">Use token</button>
+        </form>
+      </details>
+
+      <p class="note">Dev-only demo credentials — passwords are <code>&lt;user&gt;-dev-throwaway</code>, not production secrets.</p>
+    </div>
   {% else %}
     <p class="hint">Try: <em>“Show the open issues for Globex Corporation and summarise the most active one.”</em>
       Then compare <em>“Create a next action for issue 101”</em> as <code>sales</code> (denied) vs <code>admin</code> (allowed).</p>
