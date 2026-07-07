@@ -95,7 +95,7 @@ CREATE TABLE IF NOT EXISTS audit_log (
   grounded_row_ids jsonb NOT NULL DEFAULT '{}'::jsonb,
   outcome          audit_outcome NOT NULL,              -- ALLOWED | DENIED | ERROR
   latency_ms       integer,
-  prev_hash        text                                 -- optional tamper-evidence chain
+  prev_hash        text                                 -- reserved for a hash-chain: DESIGNED-FOR, NOT BUILT (ADR-0007); always NULL today
 );
 
 -- ---- Least-privilege application role ----
@@ -123,8 +123,10 @@ GRANT INSERT ON next_actions TO acme_app;   -- create_next_action
 -- tool writes them yet. Grant them alongside an add_issue_update / update_next_action tool.
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO acme_app;
 
--- Audit trail: INSERT + SELECT only. SELECT is needed to read the previous row for the
--- prev_hash chain; reading does not weaken immutability. UPDATE/DELETE/TRUNCATE are
--- explicitly revoked, so "immutable" is enforced by the database, not by convention.
+-- Audit trail: INSERT + SELECT only. SELECT lets the app/eval read the trail (the oracle);
+-- reading does not weaken immutability. Immutability = this DB privilege model (INSERT-only),
+-- which IS built and verified. A tamper-evident prev_hash chain is designed-for, NOT built
+-- (ADR-0007). UPDATE/DELETE/TRUNCATE are explicitly revoked, so "immutable" is enforced by
+-- the database, not by convention.
 GRANT INSERT, SELECT ON audit_log TO acme_app;
 REVOKE UPDATE, DELETE, TRUNCATE ON audit_log FROM acme_app;

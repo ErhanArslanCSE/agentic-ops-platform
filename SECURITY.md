@@ -21,3 +21,22 @@ again, this is a demonstration project with no formal response-time commitment.
 
 Most relevant to this project: authentication and RBAC at the tool boundary, SQL parameterisation, secret
 handling, and the audit trail. Findings on those surfaces are especially welcome.
+
+## Precise claims and accepted dev-scope limitations
+
+I'd rather state these exactly than have them read as overclaims:
+
+- **What "every call is audited" means, precisely.** Every **authorization decision** at the tool boundary
+  is audited — ALLOWED, DENIED, and ERROR each write exactly one `audit_log` row, and a forged/expired token
+  writes an `AUTH_FAILED` row. A request that is **schema-invalid** (e.g. an unknown/extra tool argument) is
+  rejected by the MCP layer's input validation *before* it reaches the authorization chokepoint, so it
+  creates **no** audit row — and also causes **no** data mutation. It is a rejected malformed request, not an
+  un-audited authorization decision.
+- **Audit immutability vs. tamper-evidence.** Immutability is the database privilege model — the app role has
+  `INSERT` only on `audit_log`, with `UPDATE`/`DELETE`/`TRUNCATE` revoked (built and verified by `make
+  audit-immutable`). A tamper-evident `prev_hash` hash-chain is **designed-for, not built** (ADR-0007); the
+  `prev_hash` column is always NULL today.
+- **`AUTH_FAILED` write amplification (accepted here).** Each unauthenticated/forged bearer triggers one
+  `AUTH_FAILED` INSERT, unthrottled, so an anonymous attacker could grow `audit_log` without bound. Accepted
+  for this local demo. In production this belongs behind edge rate-limiting, or pre-auth failures route to a
+  bounded/separate sink rather than the primary trail.
