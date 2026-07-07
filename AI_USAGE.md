@@ -71,8 +71,7 @@ smallest justified set of Claude Code dev skills; then drafting the two approved
 tool boundary, PII caching, trace export, and `audit_log` writes) and `.claude/skills/shippable-doc/SKILL.md`
 (voice + public-repo safety bar for shippable prose) — plus the RULES.md inventory lines and the
 "evaluated, installed none" plugin record. Also caught, via the skill's own banned-language scan, an
-evaluation-framing word (`graded`) left in the `/journal` command from the earlier environment step and
-reworded it.
+evaluation-framing word left in the `/journal` command from the earlier environment step and reworded it.
 
 **Reviewed / rewrote by hand.** Read both skills properly. `secure-component` is the one I actually care
 about — it's basically our whole list of "things that go wrong" turned into a checklist you run BEFORE
@@ -90,8 +89,32 @@ is lighter, mostly the voice + don't-leak-planning-language bar, that's fine.
 caught this step and both are worth logging because it's the tooling doing its job. First, the
 `shippable-doc` skill I just wrote actually listed out the banned words in order to ban them — which itself
 trips the grep gate that keeps that kind of language out of the public repo. Reworded it to forbid the
-register without spelling the words out. Second, the same scan turned up a leftover "graded" in the Phase-2
-`/journal` command from earlier — my first scans matched "grading" not the verb, so it slipped through.
+register without spelling the words out. Second, the same scan turned up a leftover evaluation-framing word
+in the Phase-2 `/journal` command from earlier — my first scans matched a different word-form, so it slipped
+through.
 Neutralised that too, separate small commit. So the new skill basically paid for itself on its first run by
 catching a leak. The FastMCP API thing above isn't an error yet, just something I'm not trusting until I see
 it work at step 08.
+
+---
+
+## 2026-07-07 — Working methodology + /review command
+
+**Delegated.** Drafting the `RULES.md` "Working methodology" section (Tier 0/1/2 risk-tiered review,
+report-and-approve, impasse rule) and the `/review` slash command that runs the Tier-1 dialectic self-review
+on the current diff.
+
+**Reviewed / rewrote by hand.** Read the methodology section and `/review`. The Tier 0/1/2 split is exactly
+how I want to work — the part I actually care about is the report at every stop: (a) what you did, (b)
+decisions + what you rejected, (c) what was gated + findings, (d) what's open for me. That's my checkpoint.
+One thing I'm being honest with myself about: this is discipline the session commits to, not a hard gate —
+the only thing that actually blocks is pre-commit. There's no hook forcing a Tier-1 skeptic pass, the model
+has to genuinely do it. I'm ok with that, you can't hard-gate judgement, but it's exactly why the
+report-and-approve matters — that's where I check the skeptic pass actually happened. `/review` is clean: it
+spawns the code-reviewer for the security lens and does its own antithesis pass on top, then gives accept /
+fix-first / needs-my-call. Reuses the subagent instead of duplicating it, which is what I wanted.
+
+**Hallucinations or errors caught.** None this step — the methodology and `/review` matched what I asked
+for, nothing wrong to fix. The only thing worth noting isn't an error, it's the point above: the tiers are a
+discipline not an enforced gate, so it only holds if I actually honour the stops. Writing it down so I don't
+fool myself that it's automatic.
