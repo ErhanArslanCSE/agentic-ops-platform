@@ -119,12 +119,15 @@ Role-to-tool mapping (**planned**, enforced by the handler):
 The agent and tool calls are instrumented with OpenTelemetry and viewed in Arize Phoenix (one container).
 LLM cost is surfaced from the LiteLLM gateway rather than re-derived.
 
-The load-bearing detail: **redaction runs in the export path, before spans reach Phoenix**, as a span
-processor. Auto-instrumentors capture raw prompts and completions — including any secrets or PII in them — at
-the SDK layer, before any hand-written log-line redaction could touch them. If redaction sat only on my own
-log lines, the tracing pillar would *enlarge* the exposure it claims to help control. Putting the scrub in
-the span-processor path is what makes the observability story defensible. Once it ships, the intended
-verification is to open a Phoenix span and confirm no token or PII is present.
+The load-bearing detail: **redaction runs in the export path, before spans leave the process for Phoenix** —
+a wrapping span exporter (or the instrumentor's trace-config masking), *not* a `SpanProcessor.on_end` hook.
+By `on_end` the span is already ended and read-only, so mutating its attributes there is a silent no-op and
+nothing is redacted. Auto-instrumentors capture raw prompts and completions — including any secrets or PII in
+them — at the SDK layer, before any hand-written log-line redaction could touch them. If redaction sat only
+on my own log lines, the tracing pillar would *enlarge* the exposure it claims to help control. Putting the
+scrub in the export path — on tool-call arguments and results, not only LLM spans — is what makes the
+observability story defensible. Once it ships, the intended verification is to open a Phoenix span and
+confirm no token or PII is present. See [ADR-0005](adr/0005-observability-stack.md).
 
 ---
 

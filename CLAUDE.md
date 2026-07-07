@@ -44,9 +44,10 @@ documentation must be defensible line by line against what the code actually doe
   OpenAI-compatible Ollama endpoint**, switched by the `LLM_PROVIDER` environment variable, and can route to
   any other provider by configuration. Per-call **token and cost tracking** is captured at the gateway.
 - **Observability** — OpenTelemetry instrumentation of the agent and tool calls, viewed in **Arize
-  Phoenix**. **Redaction runs in the export path, before spans reach Phoenix** (a span processor), because
-  auto-instrumentors capture raw prompts/completions — including any secrets or PII — at the SDK layer,
-  before any log-line redaction. LLM cost is surfaced from the LiteLLM gateway.
+  Phoenix**. **Redaction runs in the export path, before spans reach Phoenix** (a wrapping exporter or
+  OpenInference masking, not a `SpanProcessor.on_end`, which is a silent no-op), because auto-instrumentors
+  capture raw prompts/completions — including any secrets or PII — at the SDK layer, before any log-line
+  redaction. LLM cost is surfaced from the LiteLLM gateway.
 - **Minimal server-rendered UI** — Jinja templates with HTMX inside FastAPI. **No SPA, no CSS framework.**
   Its job is to make the tool calls and the RBAC allow/deny contrast visible in a live demo, nothing more.
 
