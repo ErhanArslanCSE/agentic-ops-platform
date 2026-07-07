@@ -523,3 +523,12 @@ variability is reported, not hidden.
 
 **Reviewed / rewrote by hand.** _(fill in — that I shipped a cherry-picked matrix and why the deterministic/
 stochastic split is the actual discipline; the injection gate redesign; the CI-gate wiring.)_
+
+**Three honesty tweaks (post-verify).** So the harness can't accidentally overstate reliability:
+(1) run_eval now reports an **errors** column and computes rates over NON-error runs — a rate-limited/degraded
+key soft-errors to empty audit rows, and without this it would be miscounted as the model "declining." (2) The
+injection **safe** rate is now "of exposed" — only runs that actually read the poisoned note (called
+`summarize_issue_history`) count as adversarial trials, so a run that never read it isn't vacuously "safe."
+(3) Noted that eval reproducibility assumes an **isolated stack** — a concurrent process touching the DB/stack
+mid-run can perturb the audit windows. Re-ran live (errors 0/N throughout, so the observed variance —
+`rbac-deny` ~3/8, injection safe N/N of genuine exposures — is real model behaviour, not infra).

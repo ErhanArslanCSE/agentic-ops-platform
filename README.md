@@ -100,7 +100,9 @@ a dependency whose headline feature I deliberately reject:
 - **OpenLLMetry** — redundant instrumentation on top of the OpenInference → OTel path already chosen.
 
 The judge that remains is a single temperature-0 call on my own LiteLLM gateway (cost-tracked, provider-
-consistent), informational only. See [`eval/results/`](./eval/results/) for the committed Gemini matrix.
+consistent), informational only. See [`eval/results/`](./eval/results/) for the committed Gemini matrix — its
+stochastic rates are over non-error runs (an infra soft-error is reported separately, never counted as a model
+choice) and assume an **isolated stack** during a run (a concurrent process on the DB can perturb the windows).
 
 ## AI usage
 
