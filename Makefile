@@ -4,7 +4,7 @@
 .DEFAULT_GOAL := help
 COMPOSE := docker compose
 
-.PHONY: help up down reset logs ps seed verify test seam lock token inspect-token audit-immutable rbac-check
+.PHONY: help up down reset logs ps seed verify test seam lock token inspect-token audit-immutable rbac-check verify-audit-chain
 
 help: ## List targets
 	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | sort | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -34,6 +34,10 @@ seam: ## Enforce the core/ ↔ domains/ seam (no domain terms in core/)
 
 audit-immutable: ## Prove audit_log is INSERT-only for the app role (not owner/superuser)
 	./scripts/verify-audit-immutable.sh
+
+verify-audit-chain: ## Verify the audit_log prev_hash chain is intact (content tamper-evidence)
+	APP_DATABASE_URL="$${APP_DATABASE_URL:-postgresql://acme_app:acme_app-dev-throwaway@localhost:5432/acme}" \
+		uv run --frozen python scripts/verify-audit-chain.py
 
 rbac-check: ## Run the 3x5 RBAC matrix through the live MCP server + print the audit rows
 	# Standard-port defaults; override the three URLs for a remapped host port (e.g. 18080/18001/15432).

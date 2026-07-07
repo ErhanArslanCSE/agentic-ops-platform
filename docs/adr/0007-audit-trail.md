@@ -22,8 +22,9 @@ and timestamp. Denied attempts are logged with `outcome=DENIED` before the tool 
 
 Immutability is enforced at the database, not by convention: the application DB role is granted **INSERT
 only** on the audit table, with **UPDATE and DELETE revoked**, so the guarantee survives an application bug
-or a compromised app. An optional `prev_hash` chain makes tampering evident. The trail is created as soon as
-tools exist, not late.
+or a compromised app. On top of that, a **`prev_hash` SHA-256 hash-chain is built** (`core.audit.chain`):
+each row hashes the previous row, so content tampering by a privileged DBA is made evident (verify with
+`make verify-audit-chain`). The trail is created as soon as tools exist, not late.
 
 The trail **doubles as the eval oracle**: RBAC and tool-selection behaviour are proven by querying the audit
 table, not asserted by the model. For a denied attempt, the eval asserts the `DENIED` row exists.
@@ -38,13 +39,13 @@ table, not asserted by the model. For a denied attempt, the eval asserts the `DE
   this is the audit trail's own secrets posture, distinct from trace redaction ([ADR-0005](0005-observability-stack.md)).
 - Because the trail is the eval oracle, it must exist from the moment tools exist; deferring it would leave
   the eval nothing deterministic to assert against.
-- Boundary of the control: the guarantee is **immutable-after-write** — once a row is written, the app role
-  cannot alter or delete it (proven by `make audit-immutable`). It does **not** guarantee row-content
-  *authenticity at write time*: the app supplies `user_id`/`role`/etc., so a buggy or compromised app could
-  INSERT a row with a spoofed `user_id` — it simply can never change or remove it afterwards. The `prev_hash`
-  chain (append-only hash of the previous row) is the designed-for upgrade that makes *content* tampering
-  evident too; verifying that chain is future work, not claimed here. The trail is also not a real-time
-  alerting system.
+- Boundary of the control: two layers. (1) **Immutable-after-write** — once a row is written, the app role
+  cannot alter or delete it (proven by `make audit-immutable`). (2) **Content tamper-evidence** — the
+  `prev_hash` hash-chain makes a privileged DBA's edit of a past row evident (`make verify-audit-chain`),
+  because repairing the chain would require recomputing every subsequent hash. What is still NOT guaranteed
+  is row-content *authenticity at write time*: the app supplies `user_id`/`role`, so a compromised app could
+  INSERT a row with a spoofed `user_id` — the chain makes later tampering evident, not the original write
+  truthful. The trail is also not a real-time alerting system.
 
 ---
 
