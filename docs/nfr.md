@@ -56,7 +56,8 @@ applies — only the fields a call needs go to any external model, not whole row
 vendor) and is **not** sovereign. In self-hosted mode, the LLM is any OpenAI-compatible endpoint the operator
 controls (on-prem, their own server, or their VPC) — genuinely sovereign, no third-party GPU. This build
 wires and exercises the cloud (Gemini) route live; the self-hosted route is the same code path pointed at a
-controlled endpoint via `OLLAMA_BASE_URL` (step 10). The claim is deployment **portability** — the same code
+controlled endpoint via `OLLAMA_BASE_URL` — WIRED & READY (the route registers and resolves), but not
+provisioned here. The claim is deployment **portability** — the same code
 runs sovereign with one config line — not that a specific sovereign deployment is demonstrated here. See
 [ADR-0004](adr/0004-provider-layer-gateway.md).
 
@@ -66,7 +67,8 @@ runs sovereign with one config line — not that a specific sovereign deployment
 and handled: (1) **429 quota** under heavy use (e.g. a full eval run) and (2) occasional **503
 "high demand"**. The agent loop's bounded backoff-retry absorbs brief instances; on persistent
 exhaustion it returns a clean soft-error (no hang, no fabrication) rather than failing hard.
-The self-hosted route (step 10) is the quota-free alternative for eval reruns.
+The self-hosted route (wired, not provisioned) is the quota-free alternative for eval reruns once an
+endpoint is stood up.
 
 ## Grounding
 

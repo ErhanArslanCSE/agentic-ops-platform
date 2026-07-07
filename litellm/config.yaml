@@ -17,7 +17,16 @@ model_list:
       model: gemini/gemini-2.5-flash-lite
       api_key: os.environ/GEMINI_API_KEY
 
-  # Local/self-hosted route (an OpenAI-compatible endpoint) is wired in step 10.
+  # Self-hosted route — WIRED & READY, not provisioned in this build. Points at any
+  # OpenAI-compatible endpoint the operator controls (Ollama's OpenAI layer, vLLM, an on-prem
+  # server) via OLLAMA_BASE_URL. openai/<model> is deliberately generic — it covers all of
+  # those and preserves the tool-calling path. api_key is a placeholder for keyless local
+  # endpoints; a secured endpoint injects a real token via OLLAMA_API_KEY (confined here too).
+  - model_name: local
+    litellm_params:
+      model: os.environ/LITELLM_LOCAL_MODEL
+      api_base: os.environ/OLLAMA_BASE_URL
+      api_key: os.environ/OLLAMA_API_KEY
 
 litellm_settings:
   # One server-side retry on transient provider errors (429 quota / 503 high-demand). Kept low

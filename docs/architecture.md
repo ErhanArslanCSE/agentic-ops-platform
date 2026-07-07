@@ -148,7 +148,9 @@ the `LLM_PROVIDER` environment variable. It is wired for two backends and can ro
   change (Claude / OpenAI / Azure / Bedrock all work by config); the seam, not the specific vendor, is the point.
 - **Self-hosted, OpenAI-compatible** — an Ollama (or vLLM) endpoint the operator controls, on-prem or in
   their own VPC. The "self-hosted" leg is just an OpenAI-compatible `base_url` (`OLLAMA_BASE_URL`), so a
-  local Ollama, an on-prem server, or a vLLM cluster are all the same configuration (wired in step 10).
+  local Ollama, an on-prem server, or a vLLM cluster are all the same configuration. The `local` route is
+  WIRED & READY (registers in the gateway, resolves to `OLLAMA_BASE_URL`) but no endpoint is provisioned in
+  this build — generation against a controlled endpoint is the operator's to run.
 
 Per-call token and cost tracking is captured at the gateway, so it works the same regardless of provider.
 

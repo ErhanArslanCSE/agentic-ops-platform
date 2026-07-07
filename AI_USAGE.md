@@ -361,3 +361,20 @@ intact + ts-forgery break, audit rows show sub/user_name split.
 identity key; the chain still can't stop a DB owner.)_
 
 **Hallucinations or errors caught.** _(fill in.)_
+
+## 2026-07-07 — Self-hosted provider route, wired & ready (step 10)
+
+**Delegated.** Adding the `local` route to `litellm/config.yaml` as a generic OpenAI-compatible target
+(`openai/<model>` + `api_base=OLLAMA_BASE_URL`) — deliberately generic so it covers Ollama's OpenAI layer,
+vLLM, or any on-prem server, and preserves the tool-calling path. Confined `OLLAMA_BASE_URL` +
+`LITELLM_LOCAL_MODEL` (+ a keyless `OLLAMA_API_KEY` placeholder) to the litellm service only (verified the app
+does not receive them). Docs (architecture §6, nfr, STATUS, ADR-0004) reframed to "wired & ready for any
+OpenAI-compatible endpoint you control (on-prem/VPC), not provisioned in this build." Verified WITHOUT
+standing up any endpoint: both routes register (`['cloud', 'local']`), and `LLM_PROVIDER=local` resolves to
+`OLLAMA_BASE_URL` (a connection error against the unprovisioned endpoint is the proof the route resolves). No
+claim that a local model was benchmarked.
+
+**Reviewed / rewrote by hand.** _(fill in — the openai/<model> generic-over-ollama/ choice; "wired, not run"
+honesty; endpoint confined to the gateway.)_
+
+**Hallucinations or errors caught.** _(fill in.)_

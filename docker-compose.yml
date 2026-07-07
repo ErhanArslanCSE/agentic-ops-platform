@@ -86,6 +86,12 @@ services:
     environment:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-dev-only-litellm-master-key-change-me}
+      # Self-hosted route target (step 10) — confined here, like the vendor key. The endpoint
+      # is NOT provisioned in this build; these just point the `local` route at where the
+      # operator's OpenAI-compatible endpoint would be.
+      LITELLM_LOCAL_MODEL: openai/${LOCAL_MODEL:-qwen2.5:7b-instruct}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://localhost:11434/v1}
+      OLLAMA_API_KEY: ${OLLAMA_API_KEY:-not-needed}
     volumes:
       - ./litellm/config.yaml:/app/config.yaml:ro
     ports:
