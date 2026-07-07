@@ -7,9 +7,9 @@ measured, and its boundary (what it does *not* promise). Where something isn't b
 For the decisions behind these targets, see [`adr/`](adr/); for how the pieces fit, see
 [`architecture.md`](architecture.md).
 
-**Repo state.** The platform is at skeleton stage — none of the components below are in the tree yet. These
-are the targets the build commits to, and the "how it's checked" clauses describe the *intended* verification
-(the eval, audit table, and gateway that will run those checks), not checks running today.
+**Repo state.** These components are built and run end-to-end; each target below states how it is met and its
+boundary. Where something is deliberately *designed-for but not built*, it says so explicitly (see *Production
+concerns*) — that is the only "not built here" in this document.
 
 ---
 
@@ -21,7 +21,7 @@ checked), derives roles from the token, and enforces the role check before the t
 parameterised only. Secrets live in a gitignored `.env` and are kept out of logs and traces.
 
 **How it's checked.** A prompt-only bypass attempt must fail; the RBAC matrix (including the middle-role
-denials) will be exercised by the eval against the audit table. See [ADR-0003](adr/0003-rbac-enforcement-point.md),
+denials) is exercised by the eval against the audit table (the LLM-free deterministic gate). See [ADR-0003](adr/0003-rbac-enforcement-point.md),
 [ADR-0006](adr/0006-secrets-approach.md).
 
 **Boundary.** RBAC contains *privilege* escalation. It does not by itself guarantee the *integrity* of a
@@ -53,7 +53,7 @@ multi-user deployment, or relaxing the cookie's SameSite for a cross-site embedd
 (`outcome=DENIED`). App-role immutability is a database-privilege guarantee (app role INSERT-only; UPDATE/DELETE
 revoked), not an app convention. The trail doubles as the eval oracle.
 
-**How it's checked.** The eval will assert the expected audit rows exist — an allowed call's row, and a
+**How it's checked.** The eval asserts the expected audit rows exist — an allowed call's row, and a
 denied attempt's `DENIED` row — rather than trusting the model's account. See [ADR-0007](adr/0007-audit-trail.md).
 
 **Boundary — precise, not "immutable/tamper-proof".** Two layers, both built. (1) **Immutable-after-write for
@@ -124,23 +124,23 @@ the defensible statement. Semantic retrieval is deliberately not built ([ADR-000
 
 ## Latency
 
-**Target.** Interactive chat latency, kept bounded by construction. Two limits will bound a turn: a per-call
+**Target.** Interactive chat latency, kept bounded by construction. Two limits bound a turn: a per-call
 timeout on each model/tool call, so a slow or stalled provider fails fast rather than hanging, and a total
 wall-clock budget on the turn. The agent loop's hard maximum-iteration cap bounds the *number* of iterations,
 not time — the timeout and the budget are what bound time. End-to-end time is dominated by the model calls;
 the self-hosted model is honestly slower than the cloud one, which is part of the cloud-vs-local trade-off,
 not a defect to hide.
 
-**How it's measured.** Per-call latency will be recorded on the audit row and in the OpenTelemetry spans;
-the eval's provider matrix will carry it per question.
+**How it's measured.** Per-call latency is recorded on the audit row (`latency_ms`) and on the OpenTelemetry
+tool spans; the eval matrix carries the average per case.
 
 **Boundary.** There is no hard latency SLO or error budget (see *Production concerns* below).
 
 ## Cost
 
 **Target.** Per-call token and cost are captured at the LiteLLM gateway, the same way for every provider, and
-surfaced in observability rather than re-derived. The cloud-vs-local eval matrix will carry a cost column so
-the trade-off is visible.
+surfaced in observability rather than re-derived. The eval matrix carries per-case latency; a cloud-vs-local
+cost comparison would fill the local column once a self-hosted endpoint is provisioned (deliberately not here).
 
 **Boundary.** Per-token cost is meaningful for the cloud provider; the self-hosted leg's real cost is
 GPU-time, not per-token, so the two are compared honestly, not as like-for-like.

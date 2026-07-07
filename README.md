@@ -88,7 +88,7 @@ deliberately not built, is recorded in [`docs/adr/`](./docs/adr/).
 _Documented as decisions are made — what was built, what was deliberately not built, and why._
 
 **Eval frameworks — considered and rejected.** The load-bearing gate is *audit-as-oracle* (pure `pytest` + a
-DB query against the immutable audit table — maximally legible, and owned by me), so a framework mostly adds
+DB query against the append-only audit table — maximally legible, and owned by me), so a framework mostly adds
 a dependency whose headline feature I deliberately reject:
 
 - **DeepEval** — its value is the LLM-judge, which is exactly the layer I do NOT gate on; adopting it to run
