@@ -1,33 +1,47 @@
-{# One chat exchange. Everything here is auto-escaped (model output AND tool/DB content are
-   untrusted): an injected <script> renders as inert text, never executes. Never use |safe. #}
+{# One chat exchange. Everything is auto-escaped (model output AND tool/DB content are untrusted):
+   an injected <script> renders as inert text, never executes. Never use |safe. The role comes ONLY
+   from the validated CallerContext, never the form/message. #}
+{% if caller %}
+  {% set role = 'admin' if 'admin' in caller.roles else ('support' if 'support_user' in caller.roles else 'sales') %}
+{% endif %}
 <div class="msg">
-  <div class="q">{{ message }}</div>
+  <div class="q">
+    {% if caller %}<span class="role-chip role-{{ role }}">{{ role }}</span>{% endif %}
+    <span class="bubble">{{ message }}</span>
+  </div>
+
   {% if denied %}
-    <div class="denied">403 — this session does not belong to you. The attempt was audited.</div>
+    <div class="answer bubble"><span class="denied">403 — this session does not belong to you. The attempt was audited.</span></div>
   {% else %}
-    <div class="answer{% if result.soft_error %} soft{% endif %}">{{ result.answer }}</div>
+    <div class="answer bubble">{{ result.answer }}</div>
+
+    {% if result.soft_error %}
+      <div class="soft-banner">Model unavailable — answered without a fresh completion; the tool boundary
+        and audit still applied.</div>
+    {% endif %}
+
     <div class="trace">
-      <div>
-        role-gated tool calls
-        · provider <code>{{ result.provider }}</code>
-        · {{ result.latency_ms }} ms
-        {% if result.soft_error %}· <span class="soft">degraded (provider unavailable)</span>{% endif %}
-      </div>
+      <div class="trace-label">Tool calls · authorized server-side · provider {{ result.provider }} · {{ result.latency_ms }} ms</div>
       {% if result.tool_calls %}
         <ol>
           {% for call in result.tool_calls %}
             <li>
               <code>{{ call.tool }}</code>({{ call.args }})
-              → <span class="out-{{ call.outcome }}">{{ call.outcome }}</span>
-              {% if call.row_ids %}<span class="grounded">rows {{ call.row_ids }}</span>{% endif %}
+              <span class="out-{{ call.outcome }}">{{ call.outcome }}</span>
             </li>
           {% endfor %}
         </ol>
+        <div class="ledger">↳ each call above wrote 1 append-only audit row ({{ result.tool_calls|length }} total)</div>
       {% else %}
         <div class="grounded">no tool calls</div>
       {% endif %}
+
       {% if result.grounded_row_ids %}
-        <div class="grounded">grounded row-ids: {{ result.grounded_row_ids }}</div>
+        <div class="grounded" style="margin-top:.3rem">grounded in rows:
+          {% for table, ids in result.grounded_row_ids.items() %}
+            {% for id in ids %}<code class="chip">{{ table }}#{{ id }}</code> {% endfor %}
+          {% endfor %}
+        </div>
       {% endif %}
     </div>
   {% endif %}

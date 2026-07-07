@@ -68,5 +68,7 @@ def test_index_shows_login_box_when_not_authenticated(client):
 
 def test_ui_chat_without_cookie_returns_clean_relogin(client):
     resp = client.post("/ui/chat", data={"message": "hi", "session_id": "s"})
-    assert resp.status_code == 401
+    # 200 on purpose: htmx 1.9.12 only swaps 2xx, so the re-login fragment must be 2xx to render
+    # (the real auth decision already happened server-side). The JSON /chat keeps its 401/403.
+    assert resp.status_code == 200
     assert "expired" in resp.text.lower()  # a clean re-login prompt, not a crash

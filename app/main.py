@@ -36,7 +36,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app.chat import run_chat
+from app.chat import PROVIDER, run_chat
 from core.audit.writer import write_audit
 from core.auth.config import AuthConfig, load_auth_config
 from core.auth.context import CallerContext
@@ -161,7 +161,7 @@ def index(request: Request, caller: CallerContext | None = Depends(_ui_caller)) 
     return templates.TemplateResponse(
         request,
         "index.html",
-        {"caller": caller, "session_id": secrets.token_hex(8)},
+        {"caller": caller, "session_id": secrets.token_hex(8), "provider": PROVIDER},
     )
 
 
@@ -210,8 +210,11 @@ async def ui_chat(
     """HTMX target. Renders an ESCAPED fragment (answer + tool trace + grounded ids)."""
     _reject_oversized(request)
     if caller is None:
-        # Expired/absent cookie -> a clean re-login prompt, never a hang.
-        return templates.TemplateResponse(request, "_expired.html", {}, status_code=401)
+        # Expired/absent cookie -> a clean re-login prompt, never a hang. Returned 200 on purpose:
+        # htmx 1.9.12 only swaps 2xx responses, and the real auth decision + any audit already
+        # happened server-side — the fragment is pure presentation, so a 200 "please re-login" is
+        # correct (a 401 here would be silently swallowed and render a blank screen).
+        return templates.TemplateResponse(request, "_expired.html", {})
 
     token = request.cookies.get(_COOKIE) or ""
     message = message.strip()
@@ -222,11 +225,13 @@ async def ui_chat(
         result = await run_chat(caller, token, message, session_id)
     except SessionOwnershipError:
         _audit_session_denied(caller)
+        # 200 for the same reason as the expired path: the 403 decision + audit already happened
+        # server-side; htmx 1.9.12 would swallow a non-2xx and render nothing.
         return templates.TemplateResponse(
-            request, "_message.html", {"denied": True, "message": message}, status_code=403
+            request, "_message.html", {"denied": True, "message": message, "caller": caller}
         )
     return templates.TemplateResponse(
-        request, "_message.html", {"message": message, "result": result}
+        request, "_message.html", {"message": message, "result": result, "caller": caller}
     )
 
 
