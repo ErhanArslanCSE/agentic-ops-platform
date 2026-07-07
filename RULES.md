@@ -63,6 +63,14 @@ rejected, (c) what was reviewed or gated + findings, (d) open questions or impas
 **Impasse rule.** On any Tier 1 or Tier 2 surface, if you hit a dead-end or genuine uncertainty, STOP and
 raise it. Never guess past it.
 
+**Standing-state review and the anti-workaround STOP.** `/review` covers the current diff; `/audit` is its
+whole-repo complement — a read-only pass over the committed codebase for architecture-conformance,
+duplication, and the security surfaces, so drift that no single diff introduced is still caught. A fix is
+held to the same bar as a feature: a symptom-suppressing special-case — a swallowed exception, a widened
+bound, a loosened assertion, a retry papering over a race — is a **Tier-1 decision that is escalated, not
+shipped** as if it were the fix. The `root-cause` skill governs how a defect is diagnosed and fixed at its
+cause rather than where it surfaced.
+
 ## Installed tooling
 
 **Third-party plugins / marketplaces: none installed.** Evaluated the Claude Code plugin ecosystem
@@ -78,3 +86,6 @@ this repo is the intended tooling. Revisit only if a first-tier plugin offers so
   to `audit_log`.
 - `shippable-doc` — shippable-artifact voice + public-repo safety bar. Triggers when creating or editing
   public-facing prose (README, `AI_USAGE.md`, eval commentary, `DOMAIN_PACK.md`, `SECURITY.md`).
+- `root-cause` — debug discipline for a defect or failing test: understand from code + docs, split the
+  symptom from the cause, reproduce with a failing test, fix at the cause, and escalate a symptom-suppressing
+  workaround rather than ship it.

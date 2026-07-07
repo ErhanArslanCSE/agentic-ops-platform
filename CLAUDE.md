@@ -53,6 +53,9 @@ documentation must be defensible line by line against what the code actually doe
   redaction. LLM cost is surfaced from the LiteLLM gateway.
 - **Minimal server-rendered UI** — Jinja templates with HTMX inside FastAPI. **No SPA, no CSS framework.**
   Its job is to make the tool calls and the RBAC allow/deny contrast visible in a live demo, nothing more.
+- **Where this is mapped** — `docs/architecture.md`, `docs/data-flow.md`, and `docs/database.md` are the
+  faithful, grep-checkable map of the code; `/audit` is the standing-state review over the committed tree;
+  the anti-workaround rule (`RULES.md`) and the `root-cause` skill govern how defects are fixed.
 
 ---
 
