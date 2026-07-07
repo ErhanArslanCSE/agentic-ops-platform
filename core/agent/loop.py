@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import secrets
 import time
 from dataclasses import dataclass, field
@@ -25,6 +26,7 @@ from typing import Any
 
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
+from opentelemetry import trace as otel_trace
 
 from core.audit.writer import write_audit
 from core.auth.context import CallerContext
@@ -33,6 +35,8 @@ from core.llm.gateway import LLMGateway
 from core.memory.session import SessionStore
 
 logger = logging.getLogger("agent")
+_tracer = otel_trace.get_tracer("agent.loop")  # no-op tracer until setup_tracing() runs
+_PROVIDER = os.environ.get("LLM_PROVIDER", "cloud")
 
 # Cap the incoming message so a single huge prompt can't blow up cost/context.
 _MAX_USER_MESSAGE = 8000
@@ -129,6 +133,7 @@ async def run_turn(
     # Identity comes ONLY from the validated CallerContext (get_caller), never a request body,
     # so the session namespace and audit attribution can't be spoofed by the client.
     user_id = caller.user_id
+    role = sorted(caller.roles)[0] if caller.roles else ""
     start = time.monotonic()
     nonce = secrets.token_hex(8)  # per-turn; frames untrusted tool output un-forgeably
     history = session_store.load(user_id, session_id)
@@ -194,39 +199,61 @@ async def run_turn(
 
                 messages.append(_assistant_message(resp))
                 for call in resp.tool_calls:
-                    try:
-                        result = await asyncio.wait_for(
-                            mcp.call_tool(call["name"], call["arguments"], raise_on_error=False),
-                            timeout=max(remaining(), 1.0),
-                        )
-                    except asyncio.TimeoutError:
-                        return soft(
-                            "Sorry — that took too long to answer. Please try again.", "wall_clock"
-                        )
-                    if result.is_error:
-                        text = result.content[0].text if result.content else "tool error"
-                        # Distinguish an RBAC denial from any other tool error so the trace shows
-                        # the allow/deny contrast literally (the MCP boundary tags denials with
-                        # "authorization_error:"). The audit row is the authoritative record.
-                        outcome = "DENIED" if "authorization_error" in text else "error"
-                        payload: Any = {"error": text}
-                        trace.append(
-                            {"tool": call["name"], "args": call["arguments"], "outcome": outcome}
-                        )
-                    else:
-                        data = result.data if result.data is not None else {}
-                        _merge_row_ids(
-                            grounded, data.get("row_ids") if isinstance(data, dict) else None
-                        )
-                        payload = data
-                        trace.append(
-                            {
-                                "tool": call["name"],
-                                "args": call["arguments"],
-                                "outcome": "ALLOWED",
-                                "row_ids": data.get("row_ids") if isinstance(data, dict) else None,
-                            }
-                        )
+                    # One OTel span per tool call (LLM calls are auto-instrumented). Attributes —
+                    # incl. the tool RESULT as output.value — are scrubbed by the export-path
+                    # RedactingSpanExporter, so an email or other PII in a result never reaches it.
+                    with _tracer.start_as_current_span(f"tool.{call['name']}") as span:
+                        span.set_attribute("tool.name", call["name"])
+                        span.set_attribute("caller.role", role)
+                        span.set_attribute("llm.provider", _PROVIDER)
+                        t0 = time.monotonic()
+                        try:
+                            result = await asyncio.wait_for(
+                                mcp.call_tool(
+                                    call["name"], call["arguments"], raise_on_error=False
+                                ),
+                                timeout=max(remaining(), 1.0),
+                            )
+                        except asyncio.TimeoutError:
+                            span.set_attribute("outcome", "timeout")
+                            return soft(
+                                "Sorry — that took too long to answer. Please try again.",
+                                "wall_clock",
+                            )
+                        span.set_attribute("tool.latency_ms", int((time.monotonic() - t0) * 1000))
+                        if result.is_error:
+                            text = result.content[0].text if result.content else "tool error"
+                            # Distinguish an RBAC denial from any other tool error so the trace
+                            # shows the allow/deny contrast literally (the MCP boundary tags
+                            # denials "authorization_error:"). The audit row is authoritative.
+                            outcome = "DENIED" if "authorization_error" in text else "error"
+                            payload: Any = {"error": text}
+                            trace.append(
+                                {
+                                    "tool": call["name"],
+                                    "args": call["arguments"],
+                                    "outcome": outcome,
+                                }
+                            )
+                        else:
+                            data = result.data if result.data is not None else {}
+                            _merge_row_ids(
+                                grounded, data.get("row_ids") if isinstance(data, dict) else None
+                            )
+                            payload = data
+                            outcome = "ALLOWED"
+                            trace.append(
+                                {
+                                    "tool": call["name"],
+                                    "args": call["arguments"],
+                                    "outcome": "ALLOWED",
+                                    "row_ids": (
+                                        data.get("row_ids") if isinstance(data, dict) else None
+                                    ),
+                                }
+                            )
+                        span.set_attribute("outcome", outcome)
+                        span.set_attribute("output.value", json.dumps(payload, default=str)[:4000])
                     messages.append(
                         {
                             "role": "tool",

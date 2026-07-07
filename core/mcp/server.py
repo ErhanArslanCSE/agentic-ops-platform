@@ -39,10 +39,12 @@ from core.auth.context import AuthorizationError, CallerContext, assert_roles
 from core.auth.deps import get_jwks_client
 from core.auth.token import roles_from_claims, validate_access_token
 from core.db.pool import transaction
+from core.observability import install_log_redaction, log_tool_call
 from core.skills.base import Skill
 from core.tools.base import Tool, ToolResult
 
 logger = logging.getLogger("mcp")
+install_log_redaction("mcp", "observability")  # scrub secret/PII patterns from this process's logs
 
 _JSON_TYPES: dict[str, type] = {"string": str, "integer": int, "number": float, "boolean": bool}
 
@@ -183,6 +185,7 @@ def _governed_leaf(
                 outcome="DENIED",
                 args_hash=ahash,
             )
+        log_tool_call(user=caller.user_id, role=role, tool=name, args_hash=ahash, outcome="DENIED")
         raise _GovernedAccessError(f"authorization_error: not permitted to call {name!r}")
 
     start = time.monotonic()
@@ -215,7 +218,24 @@ def _governed_leaf(
                 )
         except Exception:  # noqa: BLE001
             logger.error("failed to audit an ERROR for tool %r", name, exc_info=True)
+        log_tool_call(
+            user=caller.user_id,
+            role=role,
+            tool=name,
+            args_hash=ahash,
+            outcome="ERROR",
+            latency_ms=latency,
+        )
         raise _GovernedAccessError(f"tool_error in {name!r}") from exc
+    log_tool_call(
+        user=caller.user_id,
+        role=role,
+        tool=name,
+        args_hash=ahash,
+        outcome="ALLOWED",
+        latency_ms=latency,
+        grounded_row_ids=result.row_ids,
+    )
     return result
 
 
@@ -246,6 +266,7 @@ def _run_skill(
                 outcome="DENIED",
                 args_hash=ahash,
             )
+        log_tool_call(user=caller.user_id, role=role, tool=name, args_hash=ahash, outcome="DENIED")
         raise _GovernedAccessError(f"authorization_error: not permitted to call {name!r}")
 
     def invoke(tool_name: str, tool_args: dict) -> ToolResult:
@@ -257,6 +278,7 @@ def _run_skill(
     except _GovernedAccessError:
         raise  # an underlying access already audited its own DENIED/ERROR
     except Exception as exc:  # noqa: BLE001 — the skill itself failed; audit it as ERROR
+        latency = int((time.monotonic() - start) * 1000)
         with transaction():
             write_audit(
                 user_id=caller.user_id or None,
@@ -265,10 +287,19 @@ def _run_skill(
                 tool=name,
                 outcome="ERROR",
                 args_hash=ahash,
-                latency_ms=int((time.monotonic() - start) * 1000),
+                latency_ms=latency,
             )
+        log_tool_call(
+            user=caller.user_id,
+            role=role,
+            tool=name,
+            args_hash=ahash,
+            outcome="ERROR",
+            latency_ms=latency,
+        )
         raise ToolError(f"skill_error in {name!r}") from exc
 
+    latency = int((time.monotonic() - start) * 1000)
     with transaction():
         write_audit(
             user_id=caller.user_id or None,
@@ -278,8 +309,17 @@ def _run_skill(
             outcome="ALLOWED",
             args_hash=ahash,
             grounded_row_ids=result.row_ids,
-            latency_ms=int((time.monotonic() - start) * 1000),
+            latency_ms=latency,
         )
+    log_tool_call(
+        user=caller.user_id,
+        role=role,
+        tool=name,
+        args_hash=ahash,
+        outcome="ALLOWED",
+        latency_ms=latency,
+        grounded_row_ids=result.row_ids,
+    )
     return _serialize(result)
 
 

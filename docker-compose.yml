@@ -163,6 +163,9 @@ services:
       KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-acme-app}
       # Session cookie: off for the local http demo; set true behind TLS (every real deploy).
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      # OTel traces -> Phoenix (OTLP/HTTP). Redaction runs in the export path. Unset => tracing
+      # is a no-op (Phoenix is strictly droppable; structured logs + latency remain).
+      PHOENIX_COLLECTOR_ENDPOINT: ${PHOENIX_COLLECTOR_ENDPOINT:-http://phoenix:6006}
     command:
       ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
     volumes:

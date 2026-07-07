@@ -65,6 +65,28 @@ owner/superuser defeats both**: it can rewrite the whole tail, silently TRUNCATE
 *authenticity* (the app supplies the fields). Closing the owner attacks needs a **signed external chain-head
 anchor / WORM export the DB owner doesn't control** — designed-for, not built. Also not a real-time alerter.
 
+## Observability
+
+**Target.** The required observability — per-tool-call structured JSON logs (`user, role, tool, args_hash,
+latency_ms, outcome, grounded_row_ids`), plus OTel spans on each tool call and each LLM call (provider,
+latency, outcome) — stands on its own. Arize Phoenix is a **bonus** single-pane, cross-provider trace view,
+strictly droppable: tracing init is conditional and non-fatal, spans are batched off the request path, and
+stopping Phoenix leaves logs + latency + the audit trail intact (verified live).
+
+**Redaction — in the export path, hygiene not DLP.** The auto-instrumentors capture raw prompts, completions,
+tool arguments AND tool results at the SDK layer, so redaction runs in a **wrapping `SpanExporter`** — the last
+hop before OTLP send — NOT a `SpanProcessor.on_end` (which gets a read-only, already-ended span, so mutation is
+a silent no-op). It scrubs *every* string span attribute AND span events (incl. recorded exceptions'
+`message`/`stacktrace`) for secret/PII **patterns** — bearer tokens, JWTs, connection strings, emails.
+Verified live (a real customer email in a tool-result span reaches Phoenix as `[REDACTED_EMAIL]`) and by a
+regression gate (sentinel token + email on LLM-shaped, tool-shaped, and exception-event attributes → neither
+survives export).
+
+**Boundary — stated honestly.** This is pattern-based **hygiene, not DLP**: it catches known secret/PII shapes
+by regex and can miss a novel format or an unusual PII shape. Presidio-grade NER is the designed-for upgrade
+(see *Production concerns*). And redaction is for **logs/traces only** — raw rows stay **un-redacted in
+Postgres deliberately** (audit integrity: the audit trail and the eval oracle need the real values).
+
 ## Data residency
 
 **Target.** The deployment can meet a data-residency constraint by configuration alone: the `LLM_PROVIDER`
@@ -135,6 +157,10 @@ would trigger building it.
 - **Monitoring and alerting.** Traces and structured logs exist; there is no alerting on them (no on-call, no
   dashboards-with-thresholds). Trigger: an environment where a failure must page someone rather than be found
   by reading a trace.
+- **NER-grade trace redaction.** Export-path redaction is pattern-based hygiene (bearer/JWT/connection-string/
+  email regexes), not semantic DLP; a novel secret format or unusual PII shape can slip through. Trigger:
+  sensitive data whose shapes aren't reliably regex-matchable — swap in a Presidio-grade NER scrubber behind
+  the same wrapping-exporter seam.
 - **A secret manager.** Secrets are a gitignored `.env` plus commit-time scanning; there is no managed secret
   store with rotation. Trigger: any deployment beyond a single operator, where shared access and rotation
   make a flat file insufficient. See [ADR-0006](adr/0006-secrets-approach.md).

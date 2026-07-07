@@ -31,7 +31,7 @@ selection, a break-the-DB soft-error (no fabrication), and the tamper-break. Nex
 | Self-hosted route — `openai/<model>` via `OLLAMA_BASE_URL`, registers + resolves; endpoint not provisioned here | wired |
 | Customer Escalation Summary Skill (structured workflow, per-access RBAC+audit, injection-immune) | built |
 | `/chat` API (identity from token, hard timeout) + minimal Jinja/HTMX UI (session-IDOR closed, autoescaped, RBAC trace) | built |
-| Observability — OpenTelemetry + Phoenix, redaction in the export path | planned |
+| Observability — structured JSON tool logs + OTel spans (tool + LLM) + Phoenix; redaction in the export path (wrapping exporter) | built |
 | Eval harness + cloud-vs-local matrix | planned |
 | `docker compose up` — infra healthy today; app/MCP contents fill in per step | built (infra) |
 

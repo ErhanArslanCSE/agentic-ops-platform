@@ -43,6 +43,7 @@ from core.auth.context import CallerContext
 from core.auth.deps import caller_from_token, get_auth_config, get_caller, get_jwks_client
 from core.db.pool import transaction
 from core.memory.session import SessionOwnershipError
+from core.observability import install_log_redaction, setup_tracing
 
 _COOKIE = "session_token"
 _COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "false").lower() == "true"
@@ -66,6 +67,8 @@ def _reject_oversized(request: Request) -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     load_auth_config()  # fail-fast on missing auth config, not at first request
+    install_log_redaction("agent", "mcp", "app", "observability", "uvicorn.error")
+    setup_tracing("app")  # OTel -> RedactingSpanExporter -> Phoenix (no-op if unset; never fatal)
     yield
 
 

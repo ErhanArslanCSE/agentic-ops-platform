@@ -28,6 +28,12 @@ dependencies = [
     # a static file (app/static/htmx.min.js), so there is no JS build step or CDN dependency.
     "jinja2>=3.1,<4",
     "python-multipart>=0.0.9,<0.1",
+    # Observability: OpenTelemetry + an OTLP/HTTP exporter to Arize Phoenix, and the
+    # OpenInference instrumentor for the OpenAI-compatible gateway (auto LLM spans). Redaction
+    # runs in a wrapping exporter BEFORE OTLP send (core.observability), never a SpanProcessor.
+    "opentelemetry-sdk>=1.29,<2",
+    "opentelemetry-exporter-otlp-proto-http>=1.29,<2",
+    "openinference-instrumentation-openai>=0.1.18,<1",
 ]
 
 [dependency-groups]

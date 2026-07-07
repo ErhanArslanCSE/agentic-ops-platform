@@ -442,3 +442,29 @@ in the trace rather than generic `error`/`ok`). Verified: 63 unit + 37 integrati
 
 **Reviewed / rewrote by hand.** _(fill in — the cookie/CSRF posture; identity-from-token-not-body; the
 one-validation-authority refactor; the 421 root-cause and narrow fix; scope held to a shell.)_
+
+## 2026-07-07 — Observability: structured logs + OTel + Phoenix + redaction-before-export (step 13)
+
+**Delegated.** Structured JSON logs per tool call (`user, role, tool, args_hash, latency_ms, outcome,
+grounded_row_ids`) at the MCP boundary (its own stdout handler, since uvicorn doesn't configure the root
+logger); OTel spans — LLM calls auto-instrumented via OpenInference (openai, since we're OpenAI-compatible),
+manual tool spans in the loop with the provider dimension. The load-bearing piece: redaction in a **wrapping
+`RedactingSpanExporter`** (the export path), NOT a `SpanProcessor.on_end` (documented why that's a silent
+no-op). It scrubs EVERY string attribute generically (not a name allowlist, so a renamed instrumentor attr
+can't leak) AND span events incl. recorded exceptions, for bearer/JWT/connection-string/email patterns.
+Phoenix is conditional + non-fatal (strictly droppable).
+
+**Verified (live, quota now has headroom):** a real `/chat` as admin → `get_customer_profile` → the customer
+email `ops@globex.example` in the tool-result span reached Phoenix as `[REDACTED_EMAIL]` (raw email absent
+from Phoenix; structure preserved) — the "open a real Phoenix TOOL span, no PII" beat, done live. Plus the
+regression gate (sentinel token + email on LLM-shaped, tool-shaped, and exception-event attributes → neither
+survives export), 66 unit + 37 integration green, structured logs emitting, and the stack running identically
+(faster, even) with Phoenix stopped. Framed honestly in nfr: pattern-based hygiene, NOT DLP; Presidio-grade
+NER is the designed-for upgrade behind the same seam; raw rows stay un-redacted in Postgres (audit integrity).
+
+**Hallucination/error caught.** The structured tool-call logs silently didn't emit at first — uvicorn
+configures only its own loggers, so the `tool` logger's INFO lines were dropped by the default root handler.
+Caught by grepping the container logs (they were empty); fixed by giving the logger its own stdout handler.
+
+**Reviewed / rewrote by hand.** _(fill in — the export-path-not-on_end decision; generic-scrub-not-allowlist;
+scrub events incl. exceptions; hygiene-not-DLP honesty; Phoenix drop-order; raw-rows-in-Postgres distinction.)_
