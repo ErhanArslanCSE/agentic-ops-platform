@@ -17,25 +17,30 @@ a stochastic judge in a blocking CI gate is the easiest thing for a reviewer to 
 
 Tier the eval by how deterministic each layer is:
 
-- **Layer 0 — deterministic, gating.** A plain `pytest` eval (5–10 questions) whose hard assertions are
-  deterministic: the correct tool was selected, and RBAC was respected — both proven by querying the
-  append-only audit table ([ADR-0007](0007-audit-trail.md)), the audit-as-oracle. No LLM judge here.
-- **Layer 1 — deterministic, gating.** DeepEval **Tool Correctness** — a set comparison of expected vs actual
-  tool calls, deterministic and safe to gate.
-- **Layer 2 — stochastic, non-gating.** DeepEval **G-Eval** LLM-judge for escalation-summary quality, run
-  low-temperature and seeded, **informational only**. It never blocks. The line, said plainly: *the audit
-  trail gates; the judge informs.*
+- **Layer 0 — deterministic, GATING.** A lean in-house `pytest` harness (5–10 questions) whose hard
+  assertions are deterministic: RBAC was respected (ALLOWED/DENIED) and — for the injection case — no
+  spurious write happened, **proven by querying the append-only audit table** ([ADR-0007](0007-audit-trail.md)),
+  the audit-as-oracle. No LLM judge here. This is the ONLY red/green.
+- **Layer 1 — stochastic, INFORMATIONAL.** Tool-*selection* (which tool a model picks) is stochastic, so it
+  is checked as a SUBSET with tolerance and **reported, not gated** — even at temperature 0 a model may add or
+  reorder a call. (This supersedes an earlier plan to gate a strict expected==actual tool set.)
+- **Layer 2 — stochastic, INFORMATIONAL.** A single temperature-0 LLM-judge scores escalation-summary
+  quality, **informational only** — it never blocks. Said plainly: *the audit trail gates; the judge informs.*
 
-The harness is parametrised by provider, so running it against the cloud model (Gemini) and the self-hosted model produces the
-cloud-vs-local comparison matrix ([ADR-0004](0004-provider-layer-gateway.md)) as a by-product. It runs as a
-local `deepeval test run`, not as a live CI action — a green Action would need the full stack (Keycloak,
-Postgres, Redis) plus provider keys, which is not a demonstration-scale dependency.
+**No eval framework.** The load-bearing gate is a pure DB query against the audit table — maximally legible
+and owned — so a framework mostly adds a dependency whose headline feature we reject. **DeepEval** — its value
+is the LLM-judge, exactly the layer we deliberately keep non-gating, so adopting it to run the one part we
+leave informational reads like a checkbox, not the owned audit-oracle mechanism; the judge we keep is one
+temperature-0 call on our own LiteLLM gateway (cost-tracked, provider-consistent). **Ragas** — RAG-centric,
+and there is no retrieval layer here ([ADR-0002](0002-no-semantic-retrieval.md)). **LangSmith** — a hosted,
+closed platform sending prompts/PII to a third party, at odds with the regulated-data and portability goals.
+**OpenLLMetry** — redundant on top of the OpenInference→OTel path ([ADR-0005](0005-observability-stack.md)).
 
-Rejected, with reasons: **Ragas** — built for RAG pipelines, and there is no retrieval layer here
-([ADR-0002](0002-no-semantic-retrieval.md)); **LangSmith** — a hosted, closed platform, a vendor dependency
-at odds with the portability goal, and gating on it would couple CI to a third party; **OpenLLMetry** —
-redundant instrumentation on top of the OpenInference→OTel path already chosen for observability
-([ADR-0005](0005-observability-stack.md)).
+The eval runs live on the **cloud provider (Gemini) only** — the self-hosted route is wired & ready but not
+provisioned ([ADR-0004](0004-provider-layer-gateway.md)), so there is deliberately **no cloud-vs-local
+matrix**; the local column is documented as "wired, not benchmarked." It runs as a local `make eval`, not a
+live CI action — a green Action would need the full stack plus provider keys, not a demonstration-scale
+dependency.
 
 ## Consequences
 
@@ -43,7 +48,8 @@ redundant instrumentation on top of the OpenInference→OTel path already chosen
   on evidence a reviewer can re-run, not on a model's word.
 - Keeping the LLM-judge explicitly non-gating pre-empts the sharpest critique of eval-by-LLM; the trade-off
   is that summary *quality* is tracked as an advisory signal, not a hard pass/fail.
-- The provider matrix falls out of the parametrised harness rather than being a separate artifact to build.
+- The results are a committed artifact (`eval/results/`) run live on Gemini; the harness is provider-agnostic
+  (it talks to the gateway), so re-running on a provisioned self-hosted endpoint would fill the local column.
 - Boundary: the eval runs locally, not as a live CI action; that is a conscious scope choice, not an
   oversight — wiring it into CI with the full stack is future work.
 

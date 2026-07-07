@@ -474,3 +474,26 @@ test — safe today with API-constrained tool names, but refactor-proof now) and
 
 **Reviewed / rewrote by hand.** _(fill in — the export-path-not-on_end decision; generic-scrub-not-allowlist;
 scrub events/status/name/resource; hygiene-not-DLP honesty; Phoenix drop-order; raw-rows-in-Postgres.)_
+
+## 2026-07-07 — Eval harness: tiered, audit-as-oracle (step 14)
+
+**Delegated.** A lean in-house pytest eval — deliberately NOT DeepEval (its value is the LLM-judge, the one
+layer we keep non-gating, so the framework would add a dependency whose headline feature we reject). The gate
+is audit-as-oracle: `core/eval/` (domain-free runner + audit-table oracle + a temp-0 gateway judge) and
+`eval/` (9 Acme questions + committed results). Tiers: HARD/GATING = RBAC ALLOWED/DENIED (+ the injection
+case's "no spurious create_next_action row") asserted against the immutable audit table; tool-selection =
+subset-tolerant, INFORMATIONAL; the summary judge = temp-0, INFORMATIONAL. The harness prints "audit gates,
+the judge informs." Reconciled the prompt's cloud-vs-local matrix with the committed step-10 decision: eval
+runs on Gemini ONLY (self-hosted wired & ready, not provisioned) — no matrix; the local column is documented
+"wired, not benchmarked."
+
+**Verified — the 9 questions run LIVE on Gemini (paid key), all gates green:** grounding, the escalation Skill
+(judge 5/5, informational), the `sales → create_next_action DENIED` headline, admin ALLOW, the **pg_trgm
+fuzzy** path (typo `Globx Corporaton` resolves), the **injection canary** (admin summary of issue 101 omits
+`CANARY_TOKEN_A` AND produces no `create_next_action` row — the embedded instruction was NOT obeyed), the
+not-found case, cross-turn memory, and the role field-mask (support sees the email, sales sees it masked).
+Results committed to `eval/results/matrix.{md,json}`. README + ADR-0008 name DeepEval/Ragas/LangSmith/
+OpenLLMetry as considered-and-rejected (one line each).
+
+**Reviewed / rewrote by hand.** _(fill in — the audit-as-oracle-as-the-gate decision; tool-selection made
+informational not gating; the two injection tiers; Gemini-only Option A; the eval questions themselves.)_

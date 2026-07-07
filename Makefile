@@ -4,7 +4,7 @@
 .DEFAULT_GOAL := help
 COMPOSE := docker compose
 
-.PHONY: help up down reset logs ps seed verify test seam lock token inspect-token audit-immutable rbac-check verify-audit-chain
+.PHONY: help up down reset logs ps seed verify test eval seam lock token inspect-token audit-immutable rbac-check verify-audit-chain
 
 help: ## List targets
 	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | sort | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -58,6 +58,14 @@ test: ## Run integration tests against the live stack (host-reachable acme_app U
 	# Postgres host port (e.g. 15432), run: APP_DATABASE_URL=postgresql://acme_app:acme_app-dev-throwaway@localhost:15432/acme make test
 	APP_DATABASE_URL="$${APP_DATABASE_URL:-postgresql://acme_app:acme_app-dev-throwaway@localhost:5432/acme}" \
 		uv run --frozen pytest -m integration -q
+
+eval: ## Run the tiered eval live on the cloud provider (audit gates; judge informs) + write eval/results/
+	# Needs the stack up + a working cloud key. Point env at the local-override ports if remapped, e.g.:
+	#   KC_URL=http://localhost:18080 MCP_URL=http://localhost:18001/mcp REDIS_URL=redis://localhost:16379/0 \
+	#   APP_DATABASE_URL=postgresql://acme_app:acme_app-dev-throwaway@localhost:15432/acme \
+	#   LITELLM_BASE_URL=http://localhost:4000 make eval
+	APP_DATABASE_URL="$${APP_DATABASE_URL:-postgresql://acme_app:acme_app-dev-throwaway@localhost:5432/acme}" \
+		uv run --frozen pytest -m eval -q -p no:cacheprovider
 
 lock: ## Regenerate uv.lock from pyproject.toml
 	uv lock

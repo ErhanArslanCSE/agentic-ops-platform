@@ -30,7 +30,8 @@ The stack the platform is built on — chosen now, wired in as each component la
   session/cache layer.
 - **Auth** — Keycloak (real JWTs); `PyJWT` for JWKS signature validation.
 - **Observability** — OpenTelemetry + OpenInference → Arize Phoenix.
-- **Eval** — `pytest` + DeepEval (tool-correctness deterministic; the LLM judge informs, it does not gate).
+- **Eval** — a lean in-house `pytest` harness: RBAC/tool-selection proven against the immutable audit table
+  (deterministic, server-side), the LLM judge informs but does not gate. No eval framework.
 - **Orchestration** — Docker Compose (single-command bring-up).
 - **Dev tooling** — `ruff`, `black`, `pre-commit`, `gitleaks`.
 
@@ -83,6 +84,21 @@ deliberately not built, is recorded in [`docs/adr/`](./docs/adr/).
 ## Trade-offs
 
 _Documented as decisions are made — what was built, what was deliberately not built, and why._
+
+**Eval frameworks — considered and rejected.** The load-bearing gate is *audit-as-oracle* (pure `pytest` + a
+DB query against the immutable audit table — maximally legible, and owned by me), so a framework mostly adds
+a dependency whose headline feature I deliberately reject:
+
+- **DeepEval** — its value is the LLM-judge, which is exactly the layer I do NOT gate on; adopting it to run
+  the one part I keep informational reads like a checkbox, not the owned audit-oracle mechanism.
+- **Ragas** — RAG-centric metrics (faithfulness/context-recall); there is no retrieval layer here (ADR-0002),
+  so most of it doesn't apply.
+- **LangSmith** — a hosted tracing/eval SaaS; observability is already self-hosted OTel → Phoenix, and I'm not
+  sending prompts/PII to a third party for a regulated-data posture.
+- **OpenLLMetry** — redundant instrumentation on top of the OpenInference → OTel path already chosen.
+
+The judge that remains is a single temperature-0 call on my own LiteLLM gateway (cost-tracked, provider-
+consistent), informational only. See [`eval/results/`](./eval/results/) for the committed Gemini matrix.
 
 ## AI usage
 
