@@ -17,6 +17,26 @@ _To be documented as the components land: FastAPI app, custom MCP server (the RB
 PostgreSQL, Redis, Keycloak, a LiteLLM gateway routing to Claude or a self-hosted Ollama endpoint, and
 OpenTelemetry → Arize Phoenix. An architecture diagram will accompany this section._
 
+## Tech stack
+
+The stack the platform is built on — chosen now, wired in as each component lands (see
+[`docs/STATUS.md`](./docs/STATUS.md) for what exists today):
+
+- **App & UI** — FastAPI, Uvicorn, Jinja2 + HTMX (server-rendered; no SPA, no CSS framework).
+- **LLM gateway** — LiteLLM, routing to Claude (cloud) or a self-hosted OpenAI-compatible endpoint.
+- **Tools** — a custom MCP server (FastMCP), the RBAC enforcement point.
+- **Data** — PostgreSQL (via `psycopg`) as the system of record; Redis (via `redis-py`) as the ephemeral
+  session/cache layer.
+- **Auth** — Keycloak (real JWTs); `PyJWT` for JWKS signature validation.
+- **Observability** — OpenTelemetry + OpenInference → Arize Phoenix.
+- **Eval** — `pytest` + DeepEval (tool-correctness deterministic; the LLM judge informs, it does not gate).
+- **Orchestration** — Docker Compose (single-command bring-up).
+- **Dev tooling** — `ruff`, `black`, `pre-commit`, `gitleaks`.
+
+Why the load-bearing choices were made — the LiteLLM gateway, no agent framework, Phoenix over hosted
+tracing, no RAG, containment over content-filtering, the immutable audit trail, the eval stack — and what was
+deliberately not built, is recorded in [`docs/adr/`](./docs/adr/).
+
 ## Setup
 
 _Full instructions land with the Docker Compose stack. The intended shape:_
