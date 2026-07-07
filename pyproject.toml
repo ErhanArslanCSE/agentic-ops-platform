@@ -51,8 +51,7 @@ dev = [
 pythonpath = ["."]
 markers = [
     "unit: fast, no external services (gates commits)",
-    "integration: needs the live stack (auth/RBAC/MCP/audit); run via `make test`",
-    "eval: needs the live stack + the cloud LLM (Gemini); the audit-as-oracle harness (`make eval`)",
+    "integration: needs the live stack (auth/RBAC/MCP/audit + eval gates); run via `make test`",
 ]
 
 [tool.black]

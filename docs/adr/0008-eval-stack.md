@@ -36,11 +36,14 @@ and there is no retrieval layer here ([ADR-0002](0002-no-semantic-retrieval.md))
 closed platform sending prompts/PII to a third party, at odds with the regulated-data and portability goals.
 **OpenLLMetry** — redundant on top of the OpenInference→OTel path ([ADR-0005](0005-observability-stack.md)).
 
-The eval runs live on the **cloud provider (Gemini) only** — the self-hosted route is wired & ready but not
-provisioned ([ADR-0004](0004-provider-layer-gateway.md)), so there is deliberately **no cloud-vs-local
-matrix**; the local column is documented as "wired, not benchmarked." It runs as a local `make eval`, not a
-live CI action — a green Action would need the full stack plus provider keys, not a demonstration-scale
-dependency.
+**CI split (honesty).** The deterministic gate needs the stack but **no secret** — the integration suite
+(RBAC matrix, tools, skill, role-mask, session-IDOR, audit chain) drives the MCP boundary directly and never
+calls the model — so it **IS a real CI gate** (a `deterministic-gate` job stands up Keycloak/Postgres/Redis/MCP
+and runs `pytest -m integration`). The **stochastic** LLM eval (`make eval`) is run **locally**, on the cloud
+provider (Gemini) only, and is **informational**: each case is run N times and reported as an observed
+pass-rate — a single all-green snapshot would be dishonest, so the rate is the signal. The self-hosted route
+is wired & ready but not provisioned ([ADR-0004](0004-provider-layer-gateway.md)), so there is deliberately
+**no cloud-vs-local matrix**; the local column reads "wired, not benchmarked."
 
 ## Consequences
 

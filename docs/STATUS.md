@@ -32,7 +32,7 @@ selection, a break-the-DB soft-error (no fabrication), and the tamper-break. Nex
 | Customer Escalation Summary Skill (structured workflow, per-access RBAC+audit, injection-immune) | built |
 | `/chat` API (identity from token, hard timeout) + minimal Jinja/HTMX UI (session-IDOR closed, autoescaped, RBAC trace) | built |
 | Observability — structured JSON tool logs + OTel spans (tool + LLM) + Phoenix; redaction in the export path (wrapping exporter) | built |
-| Eval harness — in-house tiered pytest (audit-as-oracle gates; tool-selection + judge informational); 9 questions live on Gemini | built |
+| Eval — deterministic gate (RBAC matrix + role-mask + audit chain, LLM-free, CI-wired) + stochastic LLM cases (informational pass-rates) | built |
 | `docker compose up` — infra healthy today; app/MCP contents fill in per step | built (infra) |
 
 Related: [`../README.md`](../README.md) (overview + setup), [`architecture.md`](architecture.md) (design).

@@ -53,7 +53,7 @@ repos:
     hooks:
       - id: pytest-unit
         name: pytest (unit; exit code 5 = no tests = pass)
-        entry: bash -c 'uv run --frozen pytest -m "not integration and not eval" -q; rc=$?; [ "$rc" -eq 0 ] || [ "$rc" -eq 5 ]'
+        entry: bash -c 'uv run --frozen pytest -m "not integration" -q; rc=$?; [ "$rc" -eq 0 ] || [ "$rc" -eq 5 ]'
         language: system
         pass_filenames: false
         always_run: true

@@ -59,13 +59,13 @@ test: ## Run integration tests against the live stack (host-reachable acme_app U
 	APP_DATABASE_URL="$${APP_DATABASE_URL:-postgresql://acme_app:acme_app-dev-throwaway@localhost:5432/acme}" \
 		uv run --frozen pytest -m integration -q
 
-eval: ## Run the tiered eval live on the cloud provider (audit gates; judge informs) + write eval/results/
-	# Needs the stack up + a working cloud key. Point env at the local-override ports if remapped, e.g.:
+eval: ## Run the STOCHASTIC LLM eval live (informational, N runs/case, pass-rates) -> eval/results/
+	# INFORMATIONAL, never a gate — the deterministic gate is `make rbac-check` / `pytest -m integration`.
+	# Needs the stack + a working cloud key. Override ports for a local remap, e.g.:
 	#   KC_URL=http://localhost:18080 MCP_URL=http://localhost:18001/mcp REDIS_URL=redis://localhost:16379/0 \
 	#   APP_DATABASE_URL=postgresql://acme_app:acme_app-dev-throwaway@localhost:15432/acme \
-	#   LITELLM_BASE_URL=http://localhost:4000 make eval
-	APP_DATABASE_URL="$${APP_DATABASE_URL:-postgresql://acme_app:acme_app-dev-throwaway@localhost:5432/acme}" \
-		uv run --frozen pytest -m eval -q -p no:cacheprovider
+	#   LITELLM_BASE_URL=http://localhost:4000 LITELLM_MASTER_KEY=... EVAL_RUNS=5 make eval
+	uv run --frozen python eval/run_eval.py
 
 lock: ## Regenerate uv.lock from pyproject.toml
 	uv lock

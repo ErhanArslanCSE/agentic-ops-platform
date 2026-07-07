@@ -30,8 +30,10 @@ The stack the platform is built on — chosen now, wired in as each component la
   session/cache layer.
 - **Auth** — Keycloak (real JWTs); `PyJWT` for JWKS signature validation.
 - **Observability** — OpenTelemetry + OpenInference → Arize Phoenix.
-- **Eval** — a lean in-house `pytest` harness: RBAC/tool-selection proven against the immutable audit table
-  (deterministic, server-side), the LLM judge informs but does not gate. No eval framework.
+- **Eval** — a lean in-house harness with an honest split: the **deterministic gate** (RBAC ALLOWED/DENIED
+  matrix, role field-mask, audit chain) is proven against the audit table with **no LLM** and is **CI-wired**;
+  the **stochastic** LLM-driven cases (tool-selection, summary quality) are **informational**, reported as
+  observed pass-rates over N runs, never a gate. No eval framework.
 - **Orchestration** — Docker Compose (single-command bring-up).
 - **Dev tooling** — `ruff`, `black`, `pre-commit`, `gitleaks`.
 

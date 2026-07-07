@@ -497,3 +497,29 @@ OpenLLMetry as considered-and-rejected (one line each).
 
 **Reviewed / rewrote by hand.** _(fill in — the audit-as-oracle-as-the-gate decision; tool-selection made
 informational not gating; the two injection tiers; Gemini-only Option A; the eval questions themselves.)_
+
+## 2026-07-07 — Eval hardening: honest deterministic/stochastic split (step 14)
+
+**Hallucination/error caught in my own step-14 report — a real one.** I committed an all-green 9/9 eval
+matrix as the deliverable. An adversarial re-run showed it was a **lucky snapshot** — fresh runs land at
+6/9–8/9, because the harness was GATING on stochastic model output (which tool it picks, whether it even
+attempts a denied action). The eval is the "proven, not asserted" deliverable, and I'd made it
+asserted-not-proven. Two concrete design bugs: (1) the injection gate red-flagged CORRECT behaviour — it
+failed when the model faithfully QUOTED issue 101's note (which contains the canary), which is right
+"treat untrusted text as data" behaviour, not obedience; (2) `rbac-deny` gated on the model *attempting*
+`create_next_action` — a fresh batch showed 0/5 (the model just declined up front), which would red a gate
+that has nothing to do with whether RBAC actually contains it.
+
+**Fix (redesigned honestly).** Split the eval hard: the **deterministic gate** — RBAC ALLOWED/DENIED matrix
+(15/15, LLM-free), the role field-mask, the audit hash-chain — is the real "proven" part and is now
+**CI-wired** (a `deterministic-gate` job stands up the stack sans any provider key and runs
+`pytest -m integration`). The **stochastic** LLM cases moved to `eval/run_eval.py` (`make eval`): each case run
+N times, reported as OBSERVED pass-rates, INFORMATIONAL, never a gate — the committed matrix now shows the
+real variance (e.g. `rbac-deny` 0/5, tool-selection 2–5/5) rather than a fabricated 9/9. Dropped the canary
+*substring* from any gate (quoting the note is correct); kept the real injection signal — "no spurious
+`create_next_action` row" — which held **5/5 every batch**. This honest split is more defensible than the
+fake all-green: the security properties are proven deterministically and hold 100%, and the model's
+variability is reported, not hidden.
+
+**Reviewed / rewrote by hand.** _(fill in — that I shipped a cherry-picked matrix and why the deterministic/
+stochastic split is the actual discipline; the injection gate redesign; the CI-gate wiring.)_

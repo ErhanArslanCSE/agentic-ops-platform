@@ -36,6 +36,32 @@ jobs:
       - name: seam check (core/ is domain-free)
         run: ./scripts/check-core-seam.sh
 
-  # By design this workflow does NOT stand up Postgres/Redis/Keycloak/Docker.
-  # Integration and eval require the live stack and are a locally demonstrated
-  # `make test` / /verify, not a CI job that would need real service credentials.
+  # The DETERMINISTIC gate — the "proven, not asserted" deliverable. It stands up the stack but
+  # needs NO secret: the integration suite (RBAC ALLOWED/DENIED matrix, tools, the escalation
+  # skill, the role field-mask, session-IDOR, audit chain) drives the MCP boundary directly and
+  # never calls the LLM, so no provider key is required. The STOCHASTIC LLM eval (`make eval`)
+  # stays local + informational — it is deliberately NOT a CI gate.
+  deterministic-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      # Only the services the LLM-free gate needs (Keycloak/Postgres/Redis/MCP) — not app,
+      # litellm, or phoenix (those want a provider key). --wait blocks on healthchecks.
+      - name: Bring up the stack (no provider key)
+        run: docker compose up -d --wait postgres redis keycloak mcp
+
+      - name: Deterministic gate — RBAC matrix + tools + skill + role-mask + audit (LLM-free)
+        run: uv run --frozen pytest -m integration -q
+
+      - name: Audit hash-chain intact
+        run: uv run --frozen python scripts/verify-audit-chain.py
+        env:
+          APP_DATABASE_URL: postgresql://acme_app:acme_app-dev-throwaway@localhost:5432/acme
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
