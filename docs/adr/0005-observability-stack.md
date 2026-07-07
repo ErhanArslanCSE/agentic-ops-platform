@@ -18,6 +18,13 @@ logs, the tracing pillar would *enlarge* the exposure it is supposed to help con
 Instrument with OpenTelemetry / OpenInference, view spans in Phoenix (one container), and surface LLM cost
 from the LiteLLM gateway ([ADR-0004](0004-provider-layer-gateway.md)) rather than re-deriving it.
 
+Rejected, with reasons: **LangSmith** — a hosted, closed platform, a vendor dependency at odds with the
+portability goal; **Langfuse** — a capable alternative, but a second observability layer over what
+OpenInference→OTel→Phoenix already gives as a single self-hostable container, so not worth the added moving
+part here; **OpenLLMetry** — redundant instrumentation on top of the OpenInference path already chosen.
+Phoenix is self-hostable and OTel-native, which keeps observability aligned with the same portability thesis
+as the rest of the stack.
+
 Run redaction **in the export path, before spans leave the process** — a wrapping span exporter (or the
 instrumentor's trace-config masking). Deliberately *not* a `SpanProcessor.on_end` hook: by `on_end` the span
 is already ended and read-only, so mutating attributes there is a silent no-op and nothing is redacted. The

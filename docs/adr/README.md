@@ -30,6 +30,7 @@ docs.
 | [0005](0005-observability-stack.md) | Observability: OpenTelemetry → Phoenix, redaction in the export path | Accepted |
 | [0006](0006-secrets-approach.md) | Secrets: gitignored `.env`, redaction in traces, scanning at commit | Accepted |
 | [0007](0007-audit-trail.md) | Audit trail: immutable, INSERT-only, logs DENIED, doubles as the eval oracle | Accepted |
+| [0008](0008-eval-stack.md) | Evaluation: tiered by determinism, audit-as-oracle gates, LLM-judge informs | Accepted |
 
 ## Template
 
