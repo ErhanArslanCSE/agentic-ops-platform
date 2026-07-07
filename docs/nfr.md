@@ -34,8 +34,11 @@ token (`get_caller` / the cookie), never a request body. Both surfaces validate 
 HttpOnly so XSS cannot read it, SameSite=Strict so cross-site POSTs don't carry it; an expired cookie drops to
 a clean re-login, never a hang. The `Secure` flag is env-gated (`COOKIE_SECURE`, default off for the local
 http demo); trigger to set `COOKIE_SECURE=true`: any deployment served over TLS (i.e. every real one). Model output *and* tool/DB content are rendered with Jinja **autoescape on**
-(never `|safe`), so an injected `<script>` is inert text. The **session IDOR** is closed two ways: Redis keys
-namespaced by the immutable `sub`, plus an owner stamp asserted on load (mismatch → 403, audited).
+(never `|safe`), so an injected `<script>` is inert text. The **session IDOR** is closed primarily by keying
+Redis on the immutable `sub`: an attacker passing a victim's `session_id` reaches only their own namespace, so
+cross-user reads are *silently* impossible (no error is raised — organic probing just sees an empty session).
+An owner stamp asserted on load is fail-closed defense-in-depth that fires only on a tampered or legacy record
+(→ 403, audited). A conversation is stored only on a successful turn, so a degraded (429) turn leaves nothing.
 
 **CSRF posture — a deliberate decision, not an omission.** No separate CSRF token is used for this demo, and
 that is defensible: (1) `SameSite=Strict` already blocks the cross-site POST that CSRF needs; (2) every

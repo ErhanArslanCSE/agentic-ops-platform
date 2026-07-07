@@ -205,9 +205,13 @@ async def run_turn(
                         )
                     if result.is_error:
                         text = result.content[0].text if result.content else "tool error"
+                        # Distinguish an RBAC denial from any other tool error so the trace shows
+                        # the allow/deny contrast literally (the MCP boundary tags denials with
+                        # "authorization_error:"). The audit row is the authoritative record.
+                        outcome = "DENIED" if "authorization_error" in text else "error"
                         payload: Any = {"error": text}
                         trace.append(
-                            {"tool": call["name"], "args": call["arguments"], "outcome": "error"}
+                            {"tool": call["name"], "args": call["arguments"], "outcome": outcome}
                         )
                     else:
                         data = result.data if result.data is not None else {}
@@ -219,7 +223,7 @@ async def run_turn(
                             {
                                 "tool": call["name"],
                                 "args": call["arguments"],
-                                "outcome": "ok",
+                                "outcome": "ALLOWED",
                                 "row_ids": data.get("row_ids") if isinstance(data, dict) else None,
                             }
                         )

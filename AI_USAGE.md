@@ -416,17 +416,29 @@ vendored/pinned htmx (no SPA, no framework, no build step). A shared `run_chat` 
 always comes from the validated `CallerContext`, never the request body; the raw token is forwarded to the MCP
 so RBAC is re-enforced there. Security wiring (all verified live or by test): (1) **one validation authority**
 — extracted `caller_from_token`, used by both the Bearer path and the UI cookie path; (2) **session IDOR
-closed** — Redis keys namespaced by the immutable `sub` PLUS an owner stamp asserted on load (mismatch → 403,
-audited `<chat_session>` DENIED — shown live); (3) **XSS** — Jinja autoescape on, never `|safe`; a live
-`<script>` message rendered inert (`&lt;script&gt;`); (4) **cookie** — HttpOnly + SameSite=Strict, expiry →
-clean re-login (not a hang); (5) **hard timeout** above the loop budget so a hung/quota-blocked provider
-returns a clean soft-error (shown: 429 degraded gracefully, no crash). Documented the CSRF posture as a
-deliberate decision (SameSite + RBAC-at-tool-boundary → no CSRF token for the demo). Verified: 63 unit + 37
-integration green; live login, XSS-inert, and an audited IDOR 403 all pass. The RBAC visual contrast
-(sales create_next_action DENIED vs admin ALLOWED in the trace) is wired and enforced (proven deterministically
-by the step-08 matrix); the live visual is quota-gated at the moment (Gemini 429), degrading cleanly.
+closed** — the PRIMARY, always-on control is the Redis key namespaced by the immutable `sub`, so cross-user
+reads are silently impossible (an attacker passing a victim's `session_id` lands in their OWN empty namespace
+— this never trips an error). The owner stamp asserted on load is fail-closed defense-in-depth that only fires
+on a tampered/legacy record — that is the path the live 403 test exercises (a forged mismatched record →
+audited `<chat_session>` DENIED), NOT the organic attack; (3) **XSS** — Jinja autoescape on, never `|safe`; a
+live `<script>` message rendered inert (`&lt;script&gt;`); (4) **cookie** — HttpOnly + SameSite=Strict,
+expiry → clean re-login (not a hang); (5) **hard timeout** above the loop budget so a hung/quota-blocked
+provider returns a clean soft-error. A session record is written ONLY on a successful turn, so a 429
+soft-error leaves no stored conversation. Documented the CSRF posture as a deliberate decision (SameSite +
+RBAC-at-tool-boundary → no CSRF token for the demo).
+
+**Hallucination/error caught in my own first report (step-12 hardening).** I claimed the chat flow only
+degraded because of the Gemini quota — that was WRONG. An adversarial pass found the containerized app→MCP
+call was returning **421 Misdirected Request** on EVERY message, independent of quota: FastMCP 3.4.3's
+streamable-HTTP Host/DNS-rebinding guard trusts only localhost by default and rejected the in-network
+`Host: mcp:8001`. It was masked because every test reached MCP via the host-mapped `localhost:18001`
+(`Host: localhost`), so the container→container path was never exercised. Fix: the NARROW one — keep the
+guard ON and add only the internal compose hostname to `allowed_hosts` (`http_app(allowed_hosts=["mcp"])`,
+env `MCP_ALLOWED_HOSTS`); safe because MCP is internal-network-only, never published. Proven end-to-end from
+INSIDE the app container (so the client sends `Host: mcp:8001`): `list_tools` succeeds, and a stubbed model
+(quota still exhausted) drives the full chat→agent→tool→trace with the RBAC contrast rendering literally —
+`sales create_next_action → DENIED` vs `admin → ALLOWED` (I also made the loop tag denials `DENIED`/`ALLOWED`
+in the trace rather than generic `error`/`ok`). Verified: 63 unit + 37 integration green.
 
 **Reviewed / rewrote by hand.** _(fill in — the cookie/CSRF posture; identity-from-token-not-body; the
-one-validation-authority refactor; scope held to a shell.)_
-
-**Hallucinations or errors caught.** _(fill in.)_
+one-validation-authority refactor; the 421 root-cause and narrow fix; scope held to a shell.)_
