@@ -16,9 +16,11 @@ dependencies = [
 ]
 
 [dependency-groups]
-# Dev/test tooling, installed in the image and by the pre-commit unit-test gate.
+# Dev/test tooling. The pre-commit unit-test gate runs `uv run --frozen pytest`, so these
+# (and the runtime deps) are resolved from uv.lock — no hand-listed hook deps to drift.
 dev = [
     "pytest>=8.3,<9",
+    "httpx>=0.28,<0.29",  # FastAPI TestClient
 ]
 
 [tool.pytest.ini_options]

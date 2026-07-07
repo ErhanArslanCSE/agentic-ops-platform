@@ -251,3 +251,24 @@ design; confirming immutability is enforced by the DB, not convention; the injec
 **Hallucinations or errors caught.** _(fill in — e.g. the superuser-bypasses-REVOKE trap: an owner/superuser
 app connection makes "immutable" theatrical, which is why the app connects as non-superuser acme_app and the
 proof asserts it.)_
+
+## 2026-07-07 — FastAPI JWT validation + RBAC dependency (step 06)
+
+**Delegated.** Wiring the step-04 validator into FastAPI: `core/auth/context.py` (`CallerContext` +
+`assert_roles` — the single shared role check the step-08 tool boundary reuses), `core/auth/config.py`
+(startup fail-fast on missing Keycloak/JWT env), `core/auth/deps.py` (`get_caller` re-validating the token
+every request with distinct 401s, a cached JWKS client for keys but no cached authz decision, `require_roles`
+→ 403), and a protected `/whoami` on the app. Tests: `tests/test_auth_dependency.py` (per-role validity;
+expired/tampered/wrong-aud/alg=none/HS256 → 401; `require_roles` allow/block → 403), all via TestClient with
+an overridden JWKS resolver. Tooling: switched the unit-test gate to `uv run --frozen pytest` (single source
+of truth) + `astral-sh/setup-uv` in CI + added the seam grep as a pre-commit hook; added `httpx`. Verified by
+running the tests and a live `/whoami` (admin token → admin roles, no token → 401), not by reading the diff.
+
+**Reviewed / rewrote by hand.** _(fill in — confirming aud AND iss are checked, not just signature+exp; the
+cache distinction, JWKS keys cached but the authz decision re-derived every request; that assert_roles is the
+shared function, not a parallel copy; step 06 is the RBAC primitive wired + demonstrated, enforcement is
+step 08.)_
+
+**Hallucinations or errors caught.** _(fill in — e.g. a domain literal ("realms/acme") had been sitting in
+core/auth/token.py since step 04, uncaught because local commits skipped the seam grep; found it via the
+step-06 seam check, removed it, and added the seam grep to pre-commit so it can't recur.)_

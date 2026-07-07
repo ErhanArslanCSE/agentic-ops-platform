@@ -15,6 +15,11 @@ jobs:
         with:
           python-version: "3.12"
 
+      # uv provides the environment for the pytest-unit pre-commit hook
+      # (`uv run --frozen`), so unit-test deps resolve from uv.lock, not hand-listed.
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
       - name: Install pre-commit
         run: python -m pip install --upgrade pip pre-commit
 

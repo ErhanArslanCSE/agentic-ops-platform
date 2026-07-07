@@ -20,8 +20,9 @@ PATTERN='acme|customer|issue(?!r)'
 # grep exit codes: 0 = a match was found (a domain term leaked into core/ → FAIL),
 # 1 = no match (clean). The `if` guards $? so `set -e` does not abort on the clean
 # (exit-1) case; we fall through to the OK line. -r recursive, -n line numbers,
-# -i case-insensitive, -P Perl-compatible regex.
-if hits="$(grep -rniP "$PATTERN" "$ROOT/core" 2>/dev/null)"; then
+# -i case-insensitive, -P Perl-compatible regex, -I skip binary (compiled .pyc bytecode
+# would otherwise false-positive), and skip the __pycache__ artifact dir.
+if hits="$(grep -rnIiP --exclude-dir=__pycache__ "$PATTERN" "$ROOT/core" 2>/dev/null)"; then
   echo "FAIL: domain term(s) found in core/ — the seam is domain-free:" >&2
   echo "$hits" >&2
   exit 1

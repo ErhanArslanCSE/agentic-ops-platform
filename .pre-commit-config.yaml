@@ -44,16 +44,28 @@ repos:
   # Runs unit tests only. Exit code 5 ("no tests collected") is treated as PASS,
   # so a test-free repo still commits, but a failing unit test blocks the commit.
   # Integration tests run against the live stack via `make test` / /verify, not here.
+  #
+  # Runs via `uv run --frozen`, so deps come from pyproject/uv.lock (single source of
+  # truth) — no hand-listed hook deps to drift as the project grows. Requires uv on PATH
+  # (dev machine + CI via astral-sh/setup-uv). language: system so pre-commit doesn't build
+  # an isolated env.
   - repo: local
     hooks:
       - id: pytest-unit
         name: pytest (unit; exit code 5 = no tests = pass)
-        entry: bash -c 'pytest -m "not integration" -q; rc=$?; [ "$rc" -eq 0 ] || [ "$rc" -eq 5 ]'
-        language: python
-        # The unit tests import the code under test, so their runtime deps must be
-        # present in this isolated hook env too. Kept in sync with pyproject by hand
-        # (the hook can't read the lockfile). Add a dep here when a unit test needs it.
-        additional_dependencies: [pytest, "pyjwt[crypto]>=2.10,<3"]
+        entry: bash -c 'uv run --frozen pytest -m "not integration" -q; rc=$?; [ "$rc" -eq 0 ] || [ "$rc" -eq 5 ]'
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
+
+      # ---- Seam gate: core/ must be domain-free ----
+      # Also runs in CI, but gate it at commit time too so a domain term can't land in
+      # core/ locally (it did once, uncaught, because local commits skipped this check).
+      - id: core-seam
+        name: core/ is domain-free (no domain terms)
+        entry: ./scripts/check-core-seam.sh
+        language: system
         pass_filenames: false
         always_run: true
         stages: [pre-commit]

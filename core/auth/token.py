@@ -12,8 +12,8 @@ realm JWKS closes both. The negative cases are proved by `tests/test_jwt_validat
 
 The JWKS *fetch* is decoupled from the *expected issuer* on purpose: a caller may reach
 the JWKS over one hostname (e.g. `localhost` from the host) while the token's `iss` is the
-in-network `http://keycloak:8080/realms/acme`. The `issuer` argument is what is asserted;
-the resolver only supplies keys.
+in-network realm URL (`http://keycloak:8080/realms/<realm>`). The `issuer` argument is what
+is asserted; the resolver only supplies keys.
 """
 
 from __future__ import annotations
