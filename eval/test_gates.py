@@ -2,7 +2,7 @@
 
 These are the "proven, not asserted" part of the eval: they assert deterministic, server-side
 properties with no model in the loop, so they gate cleanly (unlike the stochastic LLM report in
-`run_eval.py`, which only informs). The RBAC ALLOWED/DENIED matrix is the sibling gate in
+`run_eval.py`, which only informs). The RBAC ALLOWED/DENIED matrix is the companion gate in
 `tests/test_rbac_matrix_integration.py`; this file adds the role field-mask.
 
 Env mirrors the integration suite (KC_URL, MCP_URL).

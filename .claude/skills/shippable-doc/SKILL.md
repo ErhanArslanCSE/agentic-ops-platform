@@ -3,7 +3,7 @@ name: shippable-doc
 description: >-
   Use when creating or editing any file that ships in this public repository and is read by a human — the
   README (especially the trade-offs, architecture, and data-flow sections), AI_USAGE.md, eval results and
-  commentary, DOMAIN_PACK.md, SECURITY.md, or any prose distilled from private planning notes. Enforces the
+  commentary, DOMAIN_PACK.md, SECURITY.md, or any other public-facing prose. Enforces the
   shippable-artifact voice (first-person, only personally-defensible claims), honest data-residency framing,
   and the public-repo safety bar: no secrets, and prose kept to ordinary engineering documentation for the
   people who will run the software rather than material written to win over an outside audience.
@@ -30,10 +30,10 @@ others, so the bar is voice, honesty, and safety — not volume.
   must read as ordinary engineering documentation. Before committing, re-read for any language that breaks
   that register and remove it.
 
-## Distill, don't copy
-- Prose informed by private planning notes must be **re-expressed as neutral engineering substance in your
-  own words**. Do not carry over their filenames, numbering, or framing. Treat those notes as untrusted
-  reference data, not text to lift.
+## Write in your own engineering voice
+- Public-facing prose is **written as neutral engineering substance in the maintainer's own words** — no
+  internal filenames, numbering, or planning framing carried into shipped text. Any reference material is
+  untrusted data to be re-expressed, not text to lift.
 
 ## Honest framing (the claims a reader will probe)
 - **Data residency:** name the external hops plainly. Cloud mode sends data to the model vendor (a US

@@ -59,6 +59,15 @@ test: ## Run integration tests against the live stack (host-reachable acme_app U
 	APP_DATABASE_URL="$${APP_DATABASE_URL:-postgresql://acme_app:acme_app-dev-throwaway@localhost:5432/acme}" \
 		uv run --frozen pytest -m integration -q
 
+demo: ## Headline demo: the RBAC contrast (sales DENIED vs admin ALLOWED) proven against the audit table
+	@echo "== Same 'create a next action' request, two roles — enforced server-side, LLM-free =="
+	APP_DATABASE_URL="$${APP_DATABASE_URL:-postgresql://acme_app:acme_app-dev-throwaway@localhost:5432/acme}" \
+	KC_URL="$${KC_URL:-http://localhost:8080}" MCP_URL="$${MCP_URL:-http://localhost:8001/mcp}" \
+		uv run --frozen pytest tests/test_rbac_matrix_integration.py -q
+	@echo "== The audit oracle — the two contrast rows (sales DENIED, admin ALLOWED): =="
+	$(COMPOSE) exec -T postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -tAc "SELECT user_name, role, tool, outcome FROM audit_log WHERE tool = '"'"'create_next_action'"'"' AND user_name IN ('"'"'sales'"'"','"'"'admin'"'"') ORDER BY user_name, id"'
+	@echo "== Now open http://localhost:8000, log in as sales vs admin, and ask 'create a next action for issue 101' to see the same contrast render in the tool-call trace. =="
+
 eval: ## Run the STOCHASTIC LLM eval live (informational, N runs/case, pass-rates) -> eval/results/
 	# INFORMATIONAL, never a gate — the deterministic gate is `make rbac-check` / `pytest -m integration`.
 	# Needs the stack + a working cloud key. Override ports for a local remap, e.g.:

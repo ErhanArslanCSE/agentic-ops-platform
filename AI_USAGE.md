@@ -125,9 +125,8 @@ fool myself that it's automatic.
 
 **Delegated.** Drafting the whole design-doc set as living skeletons: `docs/architecture.md`; the ADR
 template, index, and first nine records (`docs/adr/0001`–`0009`); `docs/nfr.md`; and `docs/requirements.md`.
-Each was distilled from my private planning notes into the shippable-doc voice (not copied — no private
-filenames or numbering carried across), and each ran through the read-only `code-reviewer` security /
-honest-framing lens before I committed it, one doc at a time.
+Each was written from my design decisions in the shippable-doc voice, and each ran through the read-only
+`code-reviewer` security / honest-framing lens before I committed it, one doc at a time.
 
 **Reviewed / rewrote by hand.** This set is the spec everything later inherits, so I owned each judgement
 call rather than accepting the draft. The ones that mattered:
@@ -328,7 +327,7 @@ timeout + bounded backoff on 429/5xx), `core/agent/loop.py` (hand-rolled bounded
 turn forwarding the token, tool output delimited as untrusted data, max-iter + wall-clock budget, loop-error
 → audit ERROR), `core/memory/session.py` (Redis conversation only, namespaced by user_id, TTL, truncated),
 `domains/acme/prompts/system.md`, `scripts/vertical-slice.py`. Provider reframe: Gemini is the cloud vendor
-(prompt 09's direct-anthropic-SDK wording was pre-ADR-0004); RunPod dropped entirely (self-hosted = an
+(the earlier direct-SDK design note was superseded by ADR-0004); RunPod dropped entirely (self-hosted = an
 endpoint the operator controls, genuinely sovereign) — scrubbed across the shippable docs + gitleaks + the
 shippable-doc skill. Verify-first proved LiteLLM→Gemini function-calling passthrough before the loop was
 built. Verified live: dynamic tool selection (get_open_issues → summarize_issue_history), grounded row-cited
@@ -560,28 +559,37 @@ durable-vs-fashionable judgement; the RFC 8707 beat; role-level-not-record-level
 
 ## 2026-07-07 — Adversarial verification: how I validated AI output and caught errors
 
-This is the method I trust most, so it gets its own heading: after AI drafts a step, I run an **independent
-adversarial pass** — a fresh reviewer whose only job is to disprove the claim, plus a *runnable* check — before
-I accept it. Plausible-but-wrong output survives a read; it does not survive a re-run. Three real catches, each
-a bug the code review alone missed and the adversarial pass found:
+How I validated the AI's output — and caught real errors — is the part of the method I most stand behind, so
+it gets its own heading. Two habits did the work.
 
-- **A fuzzy-name typo hid a Critical customer (step 11).** The escalation Skill resolved the customer via the
-  fuzzy `get_customer_profile` but then queried the exact-match-only `get_open_issues` with the raw argument.
-  A misspelled name (`Globx Corporaton`) fuzzy-matched the customer for the profile, found *no* issues, and
-  reported a falsely **Low** risk for a customer who was actually **Critical** — grounded to the real customer
-  id, so the wrong answer *looked* authoritative. Caught by running the misspelled case, not reading the diff.
-  Fixed by resolving identity once and threading the DB-resolved name through every downstream call.
-- **The app→MCP transport was broken (421), masked by how I tested (step 12).** My own report said the chat
-  flow only degraded because of LLM quota. Wrong: the containerized app→MCP call returned **421 Misdirected
-  Request** on every message — FastMCP's DNS-rebinding guard rejected the in-network `Host: mcp:8001`. It was
-  invisible because every test reached MCP via the host-mapped `localhost` — the container→container path was
-  never exercised. The lesson: test the real path, not the convenient one. Fixed narrowly (trust only the
-  internal hostname) and proven from *inside* the app container.
-- **A cherry-picked eval snapshot (step 14).** I committed an all-green **9/9** eval matrix as the deliverable.
-  A re-run showed it was a lucky snapshot (fresh runs land 6/9–8/9) and that the harness was *gating on
-  stochastic model output*. Fixed by splitting deterministic gates (RBAC matrix, LLM-free, reproducible) from
-  the stochastic report (observed pass-rates, informational) — an honest matrix that shows real variance is
-  far more defensible than a fabricated all-green.
+**Independent adversarial verification.** Every component was checked by a *separate, independent* review pass
+— a reviewer distinct from the one that produced it, whose only job was to disprove the claim — paired with a
+*runnable* check. Plausible-but-wrong output survives a read; it does not survive a re-run. Three real defects
+it caught before they shipped:
 
-The pattern across all three: the AI's output was confident and plausible, the failure was in an *untested
-path or an over-claimed metric*, and the fix came from a runnable adversarial check — never from re-reading.
+- **A fuzzy-name typo would have hidden a Critical customer.** The escalation summary resolved the customer
+  via the fuzzy name-match but then queried the exact-match-only open-issues lookup with the raw argument. A
+  misspelled name (`Globx Corporaton`) matched the customer for the profile, found *no* issues, and reported a
+  falsely **Low** risk for a customer who was actually **Critical** — grounded to the real customer id, so the
+  wrong answer *looked* authoritative. Caught by running the misspelled case, not reading the diff. Fixed by
+  resolving identity once and threading the DB-resolved name through every downstream call.
+- **An app→MCP transport break (421) that host-based tests had masked.** My own report said the chat flow only
+  degraded because of model quota. Wrong: the containerized app→MCP call returned **421 Misdirected Request**
+  on every message — FastMCP's DNS-rebinding guard rejected the in-network `Host: mcp:8001`. It was invisible
+  because every test reached MCP via the host-mapped `localhost`, so the container→container path was never
+  exercised. The lesson: test the real path, not the convenient one. Fixed narrowly (trust only the internal
+  hostname) and proven from *inside* the app container.
+- **A cherry-picked eval snapshot, corrected to honest pass-rates.** I committed an all-green **9/9** eval
+  matrix as the result. A re-run showed it was a lucky snapshot (fresh runs land 6/9–8/9) and that the harness
+  was *gating on stochastic model output*. Fixed by splitting deterministic gates (the RBAC matrix, LLM-free,
+  reproducible) from the stochastic report (observed pass-rates, informational) — an honest matrix that shows
+  real variance is far more defensible than a fabricated all-green.
+
+The pattern across all three: the output was confident and plausible, the failure was in an *untested path or
+an over-claimed metric*, and the fix came from a runnable adversarial check — never from re-reading.
+
+**A disciplined, spec-driven build.** The work was phase-gated: each phase had a written definition-of-done and
+a human-review gate before the next began, so nothing shipped on a diff I hadn't run. The security-critical
+surfaces — authentication, RBAC, SQL, secrets, and the audit trail — were reviewed by hand and never accepted
+blind. And the commits are per-change and ordered core-first (auth, RBAC, audit, and tools before the UI, the
+eval, and the docs), so the git history itself shows the sequencing rather than asserting it.

@@ -1,16 +1,17 @@
 # Status
 
-A point-in-time snapshot of what is built versus planned. This is a snapshot, not a maintained scratchpad —
+A point-in-time snapshot of what is built versus planned. This is a snapshot, not a maintained log —
 for the history read the git log, for the "why" read [`adr/`](adr/).
 
-**Stage: vertical slice.** The functional slice closes: token → hand-rolled agent loop → dynamic tool
-selection → grounded, row-cited answer → audit rows. The loop talks to a **LiteLLM gateway** (cloud route:
-Google Gemini `gemini-2.5-flash-lite`; the model-vendor key is confined to the gateway service), forwards the
-caller's token to the MCP boundary on every tool call, treats tool output as untrusted data, and is bounded
-by a max-iter cap + wall-clock budget. Redis holds conversation state only. The audit trail is now
-tamper-evident (a verified `prev_hash` chain) on top of DB-level immutability. Proven live: dynamic
-selection, a break-the-DB soft-error (no fabrication), and the tamper-break. Next: the self-hosted route
-(the `local` route is wired & ready but not provisioned here). `/chat` + the minimal UI are built (step 12).
+**Stage: feature-complete for the demo.** The full path runs end-to-end: login (Keycloak password grant) →
+`/chat` + a minimal HTMX UI → hand-rolled agent loop → dynamic tool selection via the MCP boundary (JWT
+re-validated, RBAC enforced, one audit row per call) → grounded, row-cited answer. The loop talks to a
+**LiteLLM gateway** (cloud route: Google Gemini `gemini-2.5-flash-lite`; the model-vendor key is confined to
+the gateway service), forwards the caller's token to the MCP boundary on every call, treats tool output as
+untrusted data, and is bounded by a max-iter cap + wall-clock budget. Redis holds conversation state only.
+The audit trail is append-only + tamper-evident (a verified `prev_hash` + chained-`ts` chain) on DB-level
+immutability; traces are redacted before export to Phoenix; the eval's deterministic gate is CI-wired. The
+self-hosted route is wired & ready but not provisioned. Per-component build state is in the table below.
 
 | Area | Status |
 |---|---|

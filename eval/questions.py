@@ -1,4 +1,4 @@
-"""The Acme eval question set — chosen so each maps to a capability to exercise.
+"""The Acme eval question set — chosen so each maps to a capability the system claims.
 
 Tiers per case:
   - HARD / GATING (deterministic, audit-as-oracle): `must_have` rows exist, `must_not_have` rows
