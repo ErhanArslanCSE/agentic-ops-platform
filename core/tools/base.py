@@ -28,4 +28,7 @@ class Tool:
     description: str
     args_schema: dict[str, Any]
     fn: Callable[..., ToolResult]
+    # Roles permitted to call this tool (ANY-of). The MCP boundary enforces it and
+    # fail-closes: a tool with an EMPTY set is refused at registration, never allow-all.
+    required_roles: frozenset[str] = frozenset()
     writes: bool = False

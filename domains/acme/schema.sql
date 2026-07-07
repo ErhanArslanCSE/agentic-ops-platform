@@ -27,7 +27,9 @@ DO $$ BEGIN
     CREATE TYPE issue_priority AS ENUM ('low', 'medium', 'high', 'urgent');
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'audit_outcome') THEN
-    CREATE TYPE audit_outcome AS ENUM ('ALLOWED', 'DENIED', 'ERROR');
+    -- ALLOWED/DENIED/ERROR are per-tool-call outcomes; AUTH_FAILED records a forged/expired
+    -- token rejected at the MCP boundary before any tool ran (the security-valuable probe).
+    CREATE TYPE audit_outcome AS ENUM ('ALLOWED', 'DENIED', 'ERROR', 'AUTH_FAILED');
   END IF;
 END $$;
 

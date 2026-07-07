@@ -106,13 +106,19 @@ rule, stated once: **forward the token, not the role.**
 Authorization is never decided by the agent or by a prompt. A prompt-only attempt to bypass RBAC must fail,
 because the check is deterministic server-side code that runs regardless of what the model says.
 
-Role-to-tool mapping (**planned**, enforced by the handler):
+Role-to-tool mapping (**built** — enforced at the MCP boundary, proven by the 3×5 matrix via `make
+rbac-check`):
 
 | Role | Access |
 |---|---|
-| `sales_user` | read-only: customer and issue data |
-| `support_user` | reads + update issues |
-| `admin` | full, including creating next actions |
+| `sales_user` | read-only: customer and issue data (contact email masked) |
+| `support_user` | reads + `update_issue_status` |
+| `admin` | full, including `create_next_action` |
+
+Each tool declares its `required_roles`; the boundary fail-closes (an unknown tool or empty policy DENIES),
+writes one `audit_log` row per call (including `DENIED` with no execution and `AUTH_FAILED` for a forged
+token), and injects the caller identity from the validated token so `created_by`/audit `user_id` cannot be
+spoofed.
 
 ---
 

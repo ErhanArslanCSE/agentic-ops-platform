@@ -108,6 +108,12 @@ def test_update_issue_status_invalid_status_rejected_before_write():
     assert r.found is False and "invalid status" in r.error
 
 
+def test_update_issue_status_invalid_transition_rejected():
+    # Issue 105 is 'resolved'; resolved -> pending is not an allowed transition.
+    r = update_issue_status(SUPPORT, 105, "pending")
+    assert r.found is False and "invalid transition" in r.error
+
+
 def test_update_issue_status_unknown_issue_not_found():
     assert update_issue_status(SUPPORT, 999999, "open").found is False
 

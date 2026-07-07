@@ -8,16 +8,18 @@ Run the RBAC allow/deny matrix against the running stack and print the audit-log
 rows it produced, so RBAC behaviour is proven by the audit table rather than
 asserted.
 
-**Current status: not wired up yet.** The RBAC matrix, the tool boundary, and
-the audit table do not exist at this stage of the build. Do NOT pretend to run a
-check or print fabricated rows.
+This is wired up (step 08). It runs `make rbac-check`, which drives the full
+3-role × 5-tool matrix through the **live MCP server** with real Keycloak tokens
+(`tests/test_rbac_matrix_integration.py`) and then prints the `audit_log` rows —
+caller, role, tool, outcome (including `DENIED` and `AUTH_FAILED`), grounded
+row-ids, latency — as the evidence.
 
-State plainly that this command is not yet operational, and name what has to
-exist first: the domain tools, the MCP tool-boundary RBAC enforcement, and the
-immutable `audit_log` table. Once those land, this command should:
+Steps:
 
-1. Run the RBAC matrix (each role against each tool, including the deny paths).
-2. Query the `audit_log` table and print the resulting rows — caller, role,
-   tool, outcome (including `DENIED`) — as the evidence.
+1. Ensure the stack is up (`make up`). On a machine using a local port override,
+   pass the remapped URLs, e.g.
+   `KC_URL=http://localhost:18080 MCP_URL=http://localhost:18001/mcp APP_DATABASE_URL=postgresql://acme_app:acme_app-dev-throwaway@localhost:15432/acme make rbac-check`.
+2. Otherwise just run `make rbac-check` (standard-port defaults).
 
-Until then, report clearly that it is a placeholder awaiting the RBAC layer.
+Report the pytest result (all 15 cells + the deny-no-execute and forged-token
+checks) and the printed audit rows. Do not fabricate rows — show the real output.

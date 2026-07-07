@@ -1,0 +1,71 @@
+"""Conformance tests for the RBAC policy + registration (unit, no live services).
+
+These pin the exact 3-role x 5-tool authorization matrix so a domain pack can't silently
+self-escalate a tool's roles, and they prove the boundary fail-closes: no tool ships with an
+empty role set, and every exposed MCP tool is one the governed registrar wrapped.
+"""
+
+from __future__ import annotations
+
+import os
+
+import pytest
+
+# Env required to build the server (no network/DB at build time).
+os.environ.setdefault("DOMAIN", "acme")
+os.environ.setdefault("JWT_ISSUER", "http://keycloak:8080/realms/acme")
+os.environ.setdefault("JWT_AUDIENCE", "acme-app")
+os.environ.setdefault("KEYCLOAK_JWKS_URL", "http://localhost/certs")
+
+import asyncio  # noqa: E402
+
+from core.mcp.server import build_server  # noqa: E402
+from core.tools.base import Tool, ToolResult  # noqa: E402
+from domains.acme.tools import TOOLS  # noqa: E402
+
+pytestmark = pytest.mark.unit
+
+KNOWN_ROLES = frozenset({"sales_user", "support_user", "admin"})
+
+# The pinned matrix. If a tool's roles drift from this, that's a governance change and MUST
+# fail here (not silently ship).
+EXPECTED_POLICY = {
+    "get_customer_profile": {"sales_user", "support_user", "admin"},
+    "get_open_issues": {"sales_user", "support_user", "admin"},
+    "summarize_issue_history": {"sales_user", "support_user", "admin"},
+    "update_issue_status": {"support_user", "admin"},
+    "create_next_action": {"admin"},
+}
+
+
+def test_policy_matrix_is_exactly_pinned():
+    actual = {name: set(tool.required_roles) for name, tool in TOOLS.items()}
+    assert actual == EXPECTED_POLICY
+
+
+def test_required_roles_are_a_subset_of_known_realm_roles():
+    for name, tool in TOOLS.items():
+        assert tool.required_roles, f"{name} has an empty role set (would be a hole)"
+        assert set(tool.required_roles) <= KNOWN_ROLES, f"{name} references an unknown role"
+
+
+def test_exposed_tools_equal_the_wrapped_registry():
+    """Every MCP-exposed tool is one the governed registrar wrapped — no raw bypass."""
+    mcp = build_server()
+    exposed = {t.name for t in asyncio.run(mcp.list_tools())}
+    assert exposed == set(TOOLS)
+
+
+def test_registrar_refuses_a_tool_with_empty_required_roles():
+    """Fail-closed at load: a tool no role can reach must not register."""
+    bad = {
+        "danger": Tool(
+            name="danger",
+            description="no roles -> must be refused",
+            args_schema={"type": "object", "properties": {}},
+            fn=lambda caller: ToolResult(data=None),
+            required_roles=frozenset(),
+        )
+    }
+    with pytest.raises(RuntimeError):
+        build_server(tools=bad)

@@ -4,7 +4,7 @@
 .DEFAULT_GOAL := help
 COMPOSE := docker compose
 
-.PHONY: help up down reset logs ps seed verify test seam lock token inspect-token audit-immutable
+.PHONY: help up down reset logs ps seed verify test seam lock token inspect-token audit-immutable rbac-check
 
 help: ## List targets
 	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | sort | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -34,6 +34,14 @@ seam: ## Enforce the core/ ↔ domains/ seam (no domain terms in core/)
 
 audit-immutable: ## Prove audit_log is INSERT-only for the app role (not owner/superuser)
 	./scripts/verify-audit-immutable.sh
+
+rbac-check: ## Run the 3x5 RBAC matrix through the live MCP server + print the audit rows
+	# Standard-port defaults; override the three URLs for a remapped host port (e.g. 18080/18001/15432).
+	APP_DATABASE_URL="$${APP_DATABASE_URL:-postgresql://acme_app:acme_app-dev-throwaway@localhost:5432/acme}" \
+	KC_URL="$${KC_URL:-http://localhost:8080}" MCP_URL="$${MCP_URL:-http://localhost:8001/mcp}" \
+		uv run --frozen pytest tests/test_rbac_matrix_integration.py -q
+	@echo "--- audit_log rows produced (caller, role, tool, outcome — the oracle) ---"
+	$(COMPOSE) exec -T postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -c "SELECT user_id, role, tool, outcome, grounded_row_ids, latency_ms FROM audit_log ORDER BY id"'
 
 verify: ## Bring the stack up healthy and prove the seam + audit immutability hold
 	$(MAKE) up

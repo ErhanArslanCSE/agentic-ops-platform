@@ -292,3 +292,27 @@ condition it's exercised by eval, not dead code.)_
 
 **Hallucinations or errors caught.** _(fill in — e.g. a second domain-literal seam leak: the example comment
 in core/tools/base.py named `customers`/`issues`; the seam grep caught it before commit.)_
+
+## 2026-07-07 — Custom MCP server: RBAC at the tool boundary + audit per call (step 08)
+
+**Delegated.** The MCP server (`core/mcp/server.py`, FastMCP 3.4.3 pinned, streamable-HTTP): a
+`KeycloakTokenVerifier` reusing the RS256-pinned validator (one validation authority, no widened alg), a
+single `_govern` chokepoint (validate-read caller → authorize fail-closed → execute-only-on-allow → one
+audit row), dynamic schema-typed handler generation so `core/` stays domain-free and the caller is
+server-injected (not a client arg). Supporting machinery: the ambient single-`transaction()` in
+`core/db/pool.py` (tool write + audit INSERT commit or roll back together), `core/audit/writer.py`
+(`args_hash` + INSERT-only row), `AUTH_FAILED` added to the audit enum, `required_roles` on the `Tool`
+descriptor + the pinned policy, the `update_issue_status` transition policy in the tool body. Compose:
+`APP_DATABASE_URL` set explicitly on app/mcp (dev default) after finding it missing from the local `.env`.
+Tests: verifier unit (forgeries/expiry), policy-conformance unit (pinned matrix + fail-closed registrar +
+exposed==wrapped), and the 3×5 matrix integration through a raw MCP client with audit-row assertions +
+denied-no-execute + forged-token-AUTH_FAILED. Wired `make rbac-check` + the `/rbac-check` command. The
+FastMCP 3.4.3 API was mapped from the installed source before writing. Verified by running the matrix live.
+
+**Reviewed / rewrote by hand.** _(fill in — read the authorize path personally; confirmed the deny path
+cannot reach the tool body and the server validates the token not a header; the atomicity of tool-write +
+audit; default-deny; per-request re-validation; single registration chokepoint. This is the single most
+important review in the build.)_
+
+**Hallucinations or errors caught.** _(fill in — e.g. the row_ids-across-call_next threading trap that drove
+the registrar-wrapper design over a split middleware; the .env drift where APP_DATABASE_URL was missing.)_

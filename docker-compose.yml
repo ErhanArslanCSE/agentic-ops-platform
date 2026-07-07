@@ -87,6 +87,11 @@ services:
       context: .
       dockerfile: Dockerfile
     env_file: .env
+    # The MCP server connects as the least-privilege acme_app role to write the audit trail.
+    # Explicit (with a dev default) so the stack works even if .env omits it — overridable
+    # via .env / the shell. Owner DATABASE_URL is migrations/seed only.
+    environment:
+      APP_DATABASE_URL: ${APP_DATABASE_URL:-postgresql://acme_app:acme_app-dev-throwaway@postgres:5432/acme}
     command:
       ["uvicorn", "core.mcp.server:app", "--host", "0.0.0.0", "--port", "8001", "--reload"]
     # Bind-mount source for --reload so later steps' code runs in the live container.
@@ -114,6 +119,8 @@ services:
       context: .
       dockerfile: Dockerfile
     env_file: .env
+    environment:
+      APP_DATABASE_URL: ${APP_DATABASE_URL:-postgresql://acme_app:acme_app-dev-throwaway@postgres:5432/acme}
     command:
       ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
     volumes:

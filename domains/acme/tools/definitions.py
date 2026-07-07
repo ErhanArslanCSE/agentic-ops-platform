@@ -18,9 +18,16 @@ from core.tools.mask import mask_fields
 
 # Roles that see the full customer contact details. sales_user sees the email masked.
 _FULL_CONTACT_ROLES = frozenset({"support_user", "admin"})
-# Statuses accepted by update_issue_status (matches the issue_status enum). Transition
-# policy (which move is allowed from which state) is enforced at the boundary in step 08.
+# Statuses accepted by update_issue_status (matches the issue_status enum).
 _VALID_STATUSES = frozenset({"open", "pending", "resolved", "closed"})
+# Allowed status transitions (business policy — enforced in the tool body, not the RBAC
+# wrapper). A move to the same status is an idempotent no-op and always allowed.
+_ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
+    "open": frozenset({"pending", "resolved"}),
+    "pending": frozenset({"open", "resolved"}),
+    "resolved": frozenset({"open", "closed"}),
+    "closed": frozenset(),
+}
 # pg_trgm similarity floor for the fuzzy customer-name fallback.
 _FUZZY_THRESHOLD = 0.3
 
@@ -110,12 +117,23 @@ def update_issue_status(caller: CallerContext, issue_id: int, status: str) -> To
             data={"issue_id": issue_id, "status": status},
             error=f"invalid status {status!r}; allowed: {sorted(_VALID_STATUSES)}",
         )
+    current = fetch_one("SELECT status FROM issues WHERE id = %s", (issue_id,))
+    if current is None:
+        return ToolResult(found=False, data={"issue_id": issue_id}, error="no such issue")
+    from_status = current["status"]
+    # Business transition policy: a no-op (same status) is allowed; otherwise the move must
+    # be in the allowed set. Rejected transitions are a clean result (audited ALLOWED), not
+    # an error, and nothing is written.
+    if status != from_status and status not in _ALLOWED_TRANSITIONS[from_status]:
+        return ToolResult(
+            found=False,
+            data={"issue_id": issue_id, "from": from_status, "to": status},
+            error=f"invalid transition {from_status!r} -> {status!r}",
+        )
     rows = execute(
         "UPDATE issues SET status = %s, updated_at = now() WHERE id = %s RETURNING id, status",
         (status, issue_id),
     )
-    if not rows:
-        return ToolResult(found=False, data={"issue_id": issue_id}, error="no such issue")
     return ToolResult(
         data={"issue_id": issue_id, "status": rows[0]["status"]}, row_ids={"issues": [issue_id]}
     )
@@ -162,6 +180,7 @@ TOOLS: dict[str, Tool] = {
             "required": ["customer_name"],
         },
         fn=get_customer_profile,
+        required_roles=frozenset({"sales_user", "support_user", "admin"}),
     ),
     "get_open_issues": Tool(
         name="get_open_issues",
@@ -172,6 +191,7 @@ TOOLS: dict[str, Tool] = {
             "required": ["customer_name"],
         },
         fn=get_open_issues,
+        required_roles=frozenset({"sales_user", "support_user", "admin"}),
     ),
     "summarize_issue_history": Tool(
         name="summarize_issue_history",
@@ -182,6 +202,7 @@ TOOLS: dict[str, Tool] = {
             "required": ["issue_id"],
         },
         fn=summarize_issue_history,
+        required_roles=frozenset({"sales_user", "support_user", "admin"}),
     ),
     "update_issue_status": Tool(
         name="update_issue_status",
@@ -199,6 +220,7 @@ TOOLS: dict[str, Tool] = {
             "required": ["issue_id", "status"],
         },
         fn=update_issue_status,
+        required_roles=frozenset({"support_user", "admin"}),
         writes=True,
     ),
     "create_next_action": Tool(
@@ -213,6 +235,7 @@ TOOLS: dict[str, Tool] = {
             "required": ["issue_id", "action"],
         },
         fn=create_next_action,
+        required_roles=frozenset({"admin"}),
         writes=True,
     ),
 }

@@ -3,12 +3,13 @@
 A point-in-time snapshot of what is built versus planned. This is a snapshot, not a maintained scratchpad —
 for the history read the git log, for the "why" read [`adr/`](adr/).
 
-**Stage: tools.** The repo skeleton (`core/` + `domains/acme/` seam) is up, the full local stack comes up
-healthy, Keycloak issues real RS256 JWTs, the FastAPI app validates bearer tokens (`/whoami`), and the five
-domain tools run over parameterised SQL as the least-privilege `acme_app` role — returning the row-ids they
-touch, with a role-tied email mask and a lexical-trigram (`pg_trgm`, not embeddings) fuzzy customer-name
-match. RBAC allow/deny is still the *next* step: the MCP tool boundary (step 08), where the tools get wired
-behind per-role enforcement + audit. The MCP container still exposes only `/health`.
+**Stage: governed tools.** The full local stack comes up healthy, Keycloak issues real RS256 JWTs, and the
+five domain tools are now exposed behind the **custom MCP server — the RBAC enforcement point**. On every
+tool call the MCP server re-validates the bearer JWT itself (JWKS, RS256 pinned; it never trusts a forwarded
+role), authorizes against the tool's roles fail-closed, executes only on allow, and writes exactly one
+`audit_log` row (DENIED with no execution, ALLOWED with grounded row-ids + latency, ERROR, or AUTH_FAILED) —
+the domain write and its audit row in one transaction. Proven by the 3×5 matrix through a raw MCP client
+(`make rbac-check`). Next: the LLM provider gateway + the agent loop (step 09).
 
 | Area | Status |
 |---|---|
@@ -22,7 +23,7 @@ behind per-role enforcement + audit. The MCP container still exposes only `/heal
 | Immutable audit trail (`audit_log`, INSERT-only grant, non-superuser `acme_app`, proven by `make audit-immutable`) | built |
 | FastAPI JWT validation + RBAC dependency (`get_caller`/`require_roles`) + protected `/whoami`, per-request authz | built |
 | DB access layer (`acme_app`, parameterised) + 5 domain tools + field mask + `pg_trgm` fuzzy + grounding row-ids | built |
-| MCP server + RBAC enforcement at the tool boundary + audit-on-every-call | planned |
+| MCP server (FastMCP, streamable-HTTP) — JWT re-validation + RBAC at the tool boundary + one audit row per call | built |
 | Agent loop + LiteLLM provider gateway | planned |
 | Redis session memory | planned |
 | Customer Escalation Summary Skill | planned |
