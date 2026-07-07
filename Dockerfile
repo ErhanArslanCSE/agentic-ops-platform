@@ -1,7 +1,7 @@
 # Shared image for the `app` and `mcp` services. They build the same image and differ
 # only by the `command` in docker-compose.yml. Code is bind-mounted at runtime for
 # `uvicorn --reload` (dev), so the COPY below is the fallback for a standalone build.
-FROM python:3.12-slim
+FROM python:3.12.11-slim
 
 # uv, pinned (same version as the committed uv.lock was generated with).
 COPY --from=ghcr.io/astral-sh/uv:0.9.15 /uv /uvx /bin/

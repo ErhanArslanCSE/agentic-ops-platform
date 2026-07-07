@@ -50,7 +50,10 @@ repos:
         name: pytest (unit; exit code 5 = no tests = pass)
         entry: bash -c 'pytest -m "not integration" -q; rc=$?; [ "$rc" -eq 0 ] || [ "$rc" -eq 5 ]'
         language: python
-        additional_dependencies: [pytest]
+        # The unit tests import the code under test, so their runtime deps must be
+        # present in this isolated hook env too. Kept in sync with pyproject by hand
+        # (the hook can't read the lockfile). Add a dep here when a unit test needs it.
+        additional_dependencies: [pytest, "pyjwt[crypto]>=2.10,<3"]
         pass_filenames: false
         always_run: true
         stages: [pre-commit]

@@ -183,8 +183,52 @@ service_healthy` ordering, image tags pinned to concrete patches (`postgres:16.9
 `architecture.md` §2/§7, `STATUS.md`). Verified by bringing the stack up green (`docker compose up --wait`
 → all six healthy) and hitting the `/health` endpoints, not by reading the diff.
 
-**Reviewed / rewrote by hand.** _(fill in — the healthcheck review, esp. the Keycloak `/dev/tcp` probe; the
-uv+lock choice; the CI seam-gate; the concrete-tag-not-floating decision.)_
+**Reviewed / rewrote by hand.** The surface I owned here was the healthchecks — a startup-ordering bug kills
+a live demo, so I confirmed every one is a genuine readiness probe, not a `sleep`, and that the
+`depends_on: service_healthy` cascade actually holds. The fiddly one was Keycloak: the KC26 image is minimal
+(no curl), so the check probes the management health endpoint over a raw `/dev/tcp` socket — I verified it
+goes green rather than trusting it. I also made the deliberate calls: `uv` + a committed `uv.lock` for a real
+lockfile, the seam grep wired into CI so `core/` can't quietly take a domain dependency, and concrete image
+tags (not floating) so a fresh clone reproduces.
 
-**Hallucinations or errors caught.** _(fill in — e.g. the Compose `ports` list-merge trap that needed
-`!override` in the local port-remap override.)_
+**Hallucinations or errors caught.** Two caught by running it, not reading it. (1) The Compose `ports`
+list-merge trap: my local port-remap override *appended* to the base ports instead of replacing them, so
+Keycloak still tried to bind the taken host port and the bring-up failed — fixed with the `!override` tag.
+(2) The seam-check regex `issue` would have false-positived on `issuer`/`JWT_ISSUER`, which `core/auth` needs
+in step 04 — it would have broken CI the moment auth code landed; tightened it to `issue(?!r)` before that
+step. (Also folded a step-03 honesty fix into step 04: the compose comment claimed images were "pinned to
+concrete patches" while `redis:7.4-alpine` and `python:3.12-slim` still floated — pinned them.)
+
+## 2026-07-07 — Keycloak realm + auth proof (step 04)
+
+**Delegated.** Authoring `keycloak/realm.json` (realm `acme`, `frontendUrl` pinned, three roles + three
+fully-set-up test users, public `acme-app` client with password grant and an attached audience mapper); the
+shared RS256-pinned validator `core/auth/token.py`; a deterministic negative-test suite
+`tests/test_jwt_validation.py` (alg=none / HS256-with-public-key / unknown-kid / expired / wrong-iss /
+wrong-aud all rejected); `scripts/get-token.sh` (password grant) and `scripts/inspect-token.py` (live
+positive + forgery-rejection proof, JWKS fetched host-reachable while asserting the in-network `iss`).
+Config: `pyjwt[crypto]` added to `pyproject.toml` + the pre-commit unit-test hook, gitleaks allowlist for the
+realm's dev-only creds, `KEYCLOAK_CLIENT_SECRET` removed from `.env.example` (public client), `make
+token`/`make inspect-token`, the step-03 carryover pin (`redis:7.4.6-alpine`, `python:3.12.11-slim`), and
+docs↔code parity (README auth-proof flow, `keycloak/README.md`, `STATUS.md`, ADR-0010). Verified by
+running the live proof against KC 26.6.4, not by reading the diff.
+
+**Reviewed / rewrote by hand.** This is the auth surface, so I wasn't signing it off on trust — I read
+`core/auth/token.py` myself. The thing I actually checked: is the RS256 pin *structural* or just a default
+arg someone can widen later? Because "we pin RS256" is worthless if step-08 can pass `algorithms=("HS256",)`
+and defeat it. Confirmed it's a hard asymmetric-only allow-list that runs before decode and rejects
+HS256/none/empty no matter what the caller passes. Also confirmed the forgery tests are real —
+hand-assembled tokens (a real HS256 token signed with the RS256 public key, `alg=none` with a valid kid,
+unknown/no kid), not mocks that skip the check. Chose public client over confidential (client auth isn't the
+control here — RBAC re-validates the JWT at the tool boundary — and confidential just puts a secret in git
+for no gain), and kept `KC_HOSTNAME` unset so the issuer doesn't drift. Ran the live proof: 3 users get
+tokens, 3 forgeries rejected.
+
+**Hallucinations or errors caught.** The traps this step got caught by running things against a real
+Keycloak, not by trusting the plan. An adversarial pass against a live KC26 image reproduced the "Account is
+not fully set up" failure my user seeding would've hit on the very first `docker compose up` — KC24+ needs
+firstName/lastName and mine only had username/password/role — closed it before building. Checking the
+validator, I found the RS256 pin was initially only a default arg + a "none" check, so a caller could still
+pass `("HS256",)` and silently weaken it — made it structural, with tests locking it. And a verification pass
+caught a dangling "ADR-14" reference in the docs that doesn't exist in the repo (my private-notes numbering
+leaked into public docs) — fixed it as ADR-0010.

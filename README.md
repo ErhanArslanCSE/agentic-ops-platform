@@ -52,7 +52,21 @@ deliberately not built, is recorded in [`docs/adr/`](./docs/adr/).
    > **Fresh-volume note.** The Acme `schema.sql`/`seed.sql` are auto-applied by Postgres **only on a fresh
    > data volume** (its `docker-entrypoint-initdb.d` contract). After the schema changes (step 05), apply it
    > to an existing dev volume with **`make reset`** (`docker compose down -v` + `up`), or re-run just the
-   > SQL idempotently with `make seed`.
+   > SQL idempotently with `make seed`. The Keycloak realm re-imports on the same fresh-container rule, so
+   > realm edits also need `make reset`, not a plain restart.
+
+3. **Prove auth.** Keycloak imports the `acme` realm (three roles, three test users) and issues real RS256
+   JWTs via the Direct Access (password) grant — no OIDC redirect (ADR-0010). To see it end to end:
+
+   ```bash
+   make token USER=sales        # a real access token via password grant
+   make inspect-token           # validates all three users against the realm JWKS and
+                                # prints iss/aud/roles, then proves forged tokens are rejected
+   ```
+
+   `make inspect-token` fetches the JWKS from a host-reachable URL while asserting the in-network issuer
+   `http://keycloak:8080/realms/acme`, and asserts that `alg=none`, an `HS256`-with-public-key forgery, and
+   an unknown-`kid` token are all **rejected** — the RS256 pin is the authentication invariant.
 
 ### Development setup
 

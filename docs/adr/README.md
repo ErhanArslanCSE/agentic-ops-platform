@@ -32,6 +32,7 @@ docs.
 | [0007](0007-audit-trail.md) | Audit trail: immutable, INSERT-only, logs DENIED, doubles as the eval oracle | Accepted |
 | [0008](0008-eval-stack.md) | Evaluation: tiered by determinism, audit-as-oracle gates, LLM-judge informs | Accepted |
 | [0009](0009-security-posture-containment.md) | Security posture: containment over content-filtering | Accepted |
+| [0010](0010-keycloak-auth-password-grant-public-client.md) | Keycloak auth: Direct Access (password) grant + public client | Accepted |
 
 ## Template
 

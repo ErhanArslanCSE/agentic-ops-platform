@@ -10,6 +10,9 @@ requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115,<0.116",
     "uvicorn[standard]>=0.34,<0.35",
+    # JWT/JWKS validation (RS256-pinned) — used by core.auth and the auth-proof scripts;
+    # [crypto] pulls in `cryptography` for RSA signature verification.
+    "pyjwt[crypto]>=2.10,<3",
 ]
 
 [dependency-groups]
@@ -19,6 +22,10 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
+# Make the repo-root packages (core/app/domains) importable without installing the
+# project, so the isolated pre-commit unit-test hook (which only has pytest + test deps,
+# not the project) can still `import core`.
+pythonpath = ["."]
 markers = [
     "unit: fast, no external services (gates commits)",
     "integration: needs the live stack (auth/RBAC/MCP/audit); run via `make test`",

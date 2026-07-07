@@ -40,7 +40,7 @@ services:
       start_period: 10s
 
   redis:
-    image: redis:7.4-alpine
+    image: redis:7.4.6-alpine
     ports:
       - "6379:6379"
     healthcheck:

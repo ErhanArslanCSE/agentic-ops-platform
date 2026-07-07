@@ -4,7 +4,7 @@
 .DEFAULT_GOAL := help
 COMPOSE := docker compose
 
-.PHONY: help up down reset logs ps seed verify test seam lock
+.PHONY: help up down reset logs ps seed verify test seam lock token inspect-token
 
 help: ## List targets
 	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | sort | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -42,3 +42,14 @@ test: ## Run integration tests against the live stack
 
 lock: ## Regenerate uv.lock from pyproject.toml
 	uv lock
+
+# ---- Auth helpers (step 04) ----
+# NOTE: editing keycloak/realm.json requires a container RECREATE to re-import
+# (`make reset` or `docker compose down -v && up`) — a plain restart won't re-import.
+# On a host where 8080 is taken, pass the remapped port, e.g. KC_URL=http://localhost:18080.
+
+token: ## Get an access token via password grant: make token USER=sales
+	./scripts/get-token.sh $(or $(USER),sales)
+
+inspect-token: ## Validate tokens against JWKS + prove forgeries rejected: make inspect-token [USER=sales]
+	uv run scripts/inspect-token.py $(USER)

@@ -17,8 +17,13 @@ tags = ["secret", "url", "ollama", "runpod"]
 # Ignore the credential-free example URL shipped in .env.example.
 [allowlist]
 description = "Known-safe, credential-free placeholders"
+# Scoped to specific obviously-fake values, NOT whole files: a real secret accidentally
+# added to keycloak/realm.json later must still be caught.
 regexes = [
   '''http://localhost:11434/v1''',
+  # Dev-only throwaway test-user passwords in keycloak/realm.json (public client, so no
+  # client secret in the file). Matches only the `<role>-dev-throwaway` literals.
+  '''(sales|support|admin)-dev-throwaway''',
 ]
 paths = [
   '''\.gitleaks\.toml''',

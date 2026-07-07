@@ -1,0 +1,84 @@
+{
+  "realm": "acme",
+  "enabled": true,
+  "sslRequired": "none",
+  "attributes": {
+    "frontendUrl": "http://keycloak:8080"
+  },
+  "roles": {
+    "realm": [
+      { "name": "sales_user", "description": "Read-only access to customer and issue data." },
+      { "name": "support_user", "description": "Reads plus the issue-update write path." },
+      { "name": "admin", "description": "Full access, including creating next actions." }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "acme-app",
+      "name": "Acme Operations app",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "directAccessGrantsEnabled": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": true,
+      "protocolMappers": [
+        {
+          "name": "acme-app-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "acme-app",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "sales",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "sales@acme.example",
+      "firstName": "Sally",
+      "lastName": "Sales",
+      "requiredActions": [],
+      "credentials": [
+        { "type": "password", "value": "sales-dev-throwaway", "temporary": false }
+      ],
+      "realmRoles": ["sales_user"]
+    },
+    {
+      "username": "support",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "support@acme.example",
+      "firstName": "Sam",
+      "lastName": "Support",
+      "requiredActions": [],
+      "credentials": [
+        { "type": "password", "value": "support-dev-throwaway", "temporary": false }
+      ],
+      "realmRoles": ["support_user"]
+    },
+    {
+      "username": "admin",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "admin@acme.example",
+      "firstName": "Avery",
+      "lastName": "Admin",
+      "requiredActions": [],
+      "credentials": [
+        { "type": "password", "value": "admin-dev-throwaway", "temporary": false }
+      ],
+      "realmRoles": ["admin"]
+    }
+  ]
+}
