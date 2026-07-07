@@ -39,7 +39,8 @@ from core.auth.context import AuthorizationError, CallerContext, assert_roles
 from core.auth.deps import get_jwks_client
 from core.auth.token import roles_from_claims, validate_access_token
 from core.db.pool import transaction
-from core.tools.base import Tool
+from core.skills.base import Skill
+from core.tools.base import Tool, ToolResult
 
 logger = logging.getLogger("mcp")
 
@@ -50,6 +51,15 @@ def _load_tools() -> dict[str, Tool]:
     """Load the active domain pack's tool registry (the one allowed domain import)."""
     module = importlib.import_module(f"domains.{os.environ['DOMAIN']}.tools")
     return dict(module.TOOLS)
+
+
+def _load_skills() -> dict[str, Skill]:
+    """Load the active domain pack's skill registry (empty if the pack ships no skills)."""
+    try:
+        module = importlib.import_module(f"domains.{os.environ['DOMAIN']}.skills")
+    except ModuleNotFoundError:
+        return {}
+    return dict(getattr(module, "SKILLS", {}))
 
 
 # ---------------------------------------------------------------------------
@@ -124,22 +134,46 @@ def _audit_role(caller: CallerContext, required: frozenset[str]) -> str | None:
     return sorted(caller.roles)[0] if caller.roles else None
 
 
-def _govern(tools: dict[str, Tool], name: str, args: dict[str, Any]) -> dict[str, Any]:
-    caller = _current_caller()
+class _GovernedAccessError(ToolError):
+    """Raised by `_governed_leaf` for a DENIED/ERROR access it has ALREADY audited. `_run_skill`
+    catches this specifically and re-raises without writing another row — so an exception a skill
+    raises on its OWN (not from a governed access) still gets its own ERROR audit row rather than
+    silently producing zero rows."""
+
+
+def _authorize(caller: CallerContext, required: frozenset[str]) -> bool:
+    """Deterministic, fail-closed authorization: empty policy or no role match -> denied."""
+    if not required:
+        return False
+    try:
+        assert_roles(caller, *required)
+    except AuthorizationError:
+        return False
+    return True
+
+
+def _serialize(result: ToolResult) -> dict[str, Any]:
+    return {
+        "found": result.found,
+        "error": result.error,
+        "data": result.data,
+        "row_ids": result.row_ids,
+    }
+
+
+def _governed_leaf(
+    tools: dict[str, Tool], caller: CallerContext, name: str, args: dict[str, Any]
+) -> ToolResult:
+    """Authorize + audit + execute ONE leaf tool, in its own transaction. Returns its
+    ToolResult; raises ToolError on deny/error. A Skill's `invoke` routes every underlying
+    access through here, so each access is RBAC-gated and gets its own audit row — the same
+    rows whether the skill is invoked by the agent or directly."""
     ahash = args_hash(args)
     spec = tools.get(name)
     required = spec.required_roles if spec is not None else frozenset()
     role = _audit_role(caller, required)
 
-    # Default-deny: unknown tool or empty policy DENIES before the role check; the role check
-    # itself is the shared `assert_roles` primitive (same one the HTTP guard uses — no drift).
-    denied = spec is None or not required
-    if not denied:
-        try:
-            assert_roles(caller, *required)
-        except AuthorizationError:
-            denied = True
-    if denied:
+    if spec is None or not _authorize(caller, required):
         with transaction():
             write_audit(
                 user_id=caller.user_id or None,
@@ -149,7 +183,7 @@ def _govern(tools: dict[str, Tool], name: str, args: dict[str, Any]) -> dict[str
                 outcome="DENIED",
                 args_hash=ahash,
             )
-        raise ToolError(f"authorization_error: not permitted to call {name!r}")
+        raise _GovernedAccessError(f"authorization_error: not permitted to call {name!r}")
 
     start = time.monotonic()
     try:
@@ -181,35 +215,91 @@ def _govern(tools: dict[str, Tool], name: str, args: dict[str, Any]) -> dict[str
                 )
         except Exception:  # noqa: BLE001
             logger.error("failed to audit an ERROR for tool %r", name, exc_info=True)
-        raise ToolError(f"tool_error in {name!r}") from exc
+        raise _GovernedAccessError(f"tool_error in {name!r}") from exc
+    return result
 
-    return {
-        "found": result.found,
-        "error": result.error,
-        "data": result.data,
-        "row_ids": result.row_ids,
-    }
+
+def _govern(tools: dict[str, Tool], name: str, args: dict[str, Any]) -> dict[str, Any]:
+    """MCP entry for a leaf tool call."""
+    return _serialize(_governed_leaf(tools, _current_caller(), name, args))
+
+
+def _run_skill(
+    skills: dict[str, Skill], tools: dict[str, Tool], name: str, args: dict[str, Any]
+) -> dict[str, Any]:
+    """MCP entry for a Skill: authorize the skill, then run it OUTSIDE a transaction, passing an
+    `invoke` that governs each underlying access independently (its own transaction + audit row)
+    — so accesses are audited per-tool and never nest inside the skill's own audit write."""
+    caller = _current_caller()
+    ahash = args_hash(args)
+    spec = skills.get(name)
+    required = spec.required_roles if spec is not None else frozenset()
+    role = _audit_role(caller, required)
+
+    if spec is None or not _authorize(caller, required):
+        with transaction():
+            write_audit(
+                user_id=caller.user_id or None,
+                user_name=caller.username,
+                role=role,
+                tool=name,
+                outcome="DENIED",
+                args_hash=ahash,
+            )
+        raise _GovernedAccessError(f"authorization_error: not permitted to call {name!r}")
+
+    def invoke(tool_name: str, tool_args: dict) -> ToolResult:
+        return _governed_leaf(tools, caller, tool_name, tool_args)
+
+    start = time.monotonic()
+    try:
+        result = spec.fn(caller, invoke, **args)
+    except _GovernedAccessError:
+        raise  # an underlying access already audited its own DENIED/ERROR
+    except Exception as exc:  # noqa: BLE001 — the skill itself failed; audit it as ERROR
+        with transaction():
+            write_audit(
+                user_id=caller.user_id or None,
+                user_name=caller.username,
+                role=role,
+                tool=name,
+                outcome="ERROR",
+                args_hash=ahash,
+                latency_ms=int((time.monotonic() - start) * 1000),
+            )
+        raise ToolError(f"skill_error in {name!r}") from exc
+
+    with transaction():
+        write_audit(
+            user_id=caller.user_id or None,
+            user_name=caller.username,
+            role=role,
+            tool=name,
+            outcome="ALLOWED",
+            args_hash=ahash,
+            grounded_row_ids=result.row_ids,
+            latency_ms=int((time.monotonic() - start) * 1000),
+        )
+    return _serialize(result)
 
 
 # ---------------------------------------------------------------------------
-# Dynamic, schema-typed tool registration (keeps core/ domain-free)
+# Dynamic, schema-typed registration (keeps core/ domain-free)
 # ---------------------------------------------------------------------------
 
 
-def _make_handler(tools: dict[str, Tool], spec: Tool):
-    """Build a handler whose signature mirrors the tool's args schema (so FastMCP derives the
-    client-facing schema) and whose body routes through the single `_govern` chokepoint. The
-    caller is NOT a parameter — it is server-injected inside `_govern` from the validated token."""
+def _make_handler(dispatch, spec):
+    """Build a handler whose signature mirrors the spec's args schema (so FastMCP derives the
+    client-facing schema) and whose body routes through `dispatch(name, kwargs)`. The caller is
+    NOT a parameter — it is server-injected from the validated token."""
 
     def handler(**kwargs: Any) -> dict[str, Any]:
-        return _govern(tools, spec.name, kwargs)
+        return dispatch(spec.name, kwargs)
 
     props: dict[str, Any] = spec.args_schema.get("properties", {})
     required_args = set(spec.args_schema.get("required", []))
     params, annotations = [], {}
     for pname, pschema in props.items():
-        # Carry an enum into the client-facing schema as a Literal so the calling LLM sees the
-        # allowed values (the tool still re-validates server-side regardless).
         if pschema.get("enum"):
             pytype: Any = Literal[tuple(pschema["enum"])]
         else:
@@ -228,26 +318,34 @@ def _make_handler(tools: dict[str, Tool], spec: Tool):
     return handler
 
 
-def build_server(tools: dict[str, Tool] | None = None) -> FastMCP:
-    """Assemble the MCP server: JWT verifier + one governed handler per registered tool.
-
-    `tools` defaults to the active domain pack; it is a parameter so the fail-closed
-    registration guard can be exercised in tests.
-    """
+def build_server(
+    tools: dict[str, Tool] | None = None, skills: dict[str, Skill] | None = None
+) -> FastMCP:
+    """Assemble the MCP server: JWT verifier + one governed handler per registered tool and
+    skill. Args default to the active domain pack; they are parameters so the fail-closed
+    registration guard can be exercised in tests."""
     if tools is None:
         tools = _load_tools()
+    if skills is None:
+        skills = _load_skills()
+    if set(tools) & set(skills):
+        raise RuntimeError(f"tool/skill name collision: {sorted(set(tools) & set(skills))}")
     mcp = FastMCP(f"{os.environ['DOMAIN']}-ops-mcp", auth=KeycloakTokenVerifier())
 
-    for name, spec in tools.items():
-        # Fail-closed at load: never register a tool that no role can reach (would be a hole
-        # if it defaulted to allow-all somewhere downstream).
+    def register(spec, dispatch) -> None:
+        # Fail-closed at load: never register anything no role can reach.
         if not spec.required_roles:
-            raise RuntimeError(f"refusing to register tool {name!r} with empty required_roles")
+            raise RuntimeError(f"refusing to register {spec.name!r} with empty required_roles")
         mcp.add_tool(
             MCPTool.from_function(
-                _make_handler(tools, spec), name=name, description=spec.description
+                _make_handler(dispatch, spec), name=spec.name, description=spec.description
             )
         )
+
+    for spec in tools.values():
+        register(spec, lambda name, args: _govern(tools, name, args))
+    for spec in skills.values():
+        register(spec, lambda name, args: _run_skill(skills, tools, name, args))
 
     @mcp.custom_route("/health", methods=["GET"])
     async def health(request: Request) -> PlainTextResponse:  # noqa: ARG001

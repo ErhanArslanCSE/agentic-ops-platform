@@ -21,6 +21,7 @@ import asyncio  # noqa: E402
 
 from core.mcp.server import build_server  # noqa: E402
 from core.tools.base import Tool, ToolResult  # noqa: E402
+from domains.acme.skills import SKILLS  # noqa: E402
 from domains.acme.tools import TOOLS  # noqa: E402
 
 pytestmark = pytest.mark.unit
@@ -37,23 +38,33 @@ EXPECTED_POLICY = {
     "create_next_action": {"admin"},
 }
 
+# Skills are governed identically (they also fail closed on an empty role set).
+EXPECTED_SKILL_POLICY = {
+    "escalation_summary": {"sales_user", "support_user", "admin"},
+}
+
 
 def test_policy_matrix_is_exactly_pinned():
     actual = {name: set(tool.required_roles) for name, tool in TOOLS.items()}
     assert actual == EXPECTED_POLICY
 
 
+def test_skill_policy_matrix_is_exactly_pinned():
+    actual = {name: set(skill.required_roles) for name, skill in SKILLS.items()}
+    assert actual == EXPECTED_SKILL_POLICY
+
+
 def test_required_roles_are_a_subset_of_known_realm_roles():
-    for name, tool in TOOLS.items():
-        assert tool.required_roles, f"{name} has an empty role set (would be a hole)"
-        assert set(tool.required_roles) <= KNOWN_ROLES, f"{name} references an unknown role"
+    for name, spec in {**TOOLS, **SKILLS}.items():
+        assert spec.required_roles, f"{name} has an empty role set (would be a hole)"
+        assert set(spec.required_roles) <= KNOWN_ROLES, f"{name} references an unknown role"
 
 
 def test_exposed_tools_equal_the_wrapped_registry():
-    """Every MCP-exposed tool is one the governed registrar wrapped — no raw bypass."""
+    """Every MCP-exposed tool/skill is one the governed registrar wrapped — no raw bypass."""
     mcp = build_server()
     exposed = {t.name for t in asyncio.run(mcp.list_tools())}
-    assert exposed == set(TOOLS)
+    assert exposed == set(TOOLS) | set(SKILLS)
 
 
 def test_registrar_refuses_a_tool_with_empty_required_roles():

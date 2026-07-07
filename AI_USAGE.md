@@ -378,3 +378,26 @@ claim that a local model was benchmarked.
 honesty; endpoint confined to the gateway.)_
 
 **Hallucinations or errors caught.** _(fill in.)_
+
+## 2026-07-07 — Customer Escalation Summary Skill (step 11)
+
+**Delegated.** A structured, deterministic (no-LLM) Skill: `core/skills/base.py` (a domain-free `Skill` +
+`ToolInvoker`) and `domains/acme/skills/escalation_summary.py` (gather → assess risk → recommend → missing-info
+→ typed output). Exposed as a thin MCP tool so the agent can select it. Refactored the MCP boundary to
+extract `_governed_leaf` (one RBAC-gated, audited access) and add `_run_skill`, which runs the skill OUTSIDE a
+transaction and passes an `invoke` that routes every underlying access back through `_governed_leaf` — so a
+direct invocation produces the SAME per-access audit rows as an agent-mediated one (proven live:
+get_customer_profile + get_open_issues + summarize×N + escalation_summary, no monolithic collapse), with no
+nested transactions. Injection-IMMUNE by construction: the workflow reads only structured fields (priority,
+count, timestamps, contact-presence) and never the free-text notes; verified live that the seeded canary in
+issue 102's notes did not move the Critical assessment. Risk is a stated four-value heuristic (reviewed by
+hand). Verified: 57 unit + 36 integration green; chain intact through the skill's writes. Two
+code-reviewer findings folded in: (1) a distinct `_GovernedAccessError` so a skill that raises
+on its own still gets an ERROR audit row (a plain `ToolError` no longer silently skips the
+skill's audit); (2) dropped the free-text issue `subject` from the summary so the output is
+provably free of DB free-text, not just the notes.
+
+**Reviewed / rewrote by hand.** _(fill in — the risk thresholds; the "same audit rows direct==agent" as the
+enforcement invariant; structured-fields-only as the injection defence; what makes it a Skill not a prompt.)_
+
+**Hallucinations or errors caught.** _(fill in.)_
