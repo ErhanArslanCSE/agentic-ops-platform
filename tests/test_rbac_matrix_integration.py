@@ -45,6 +45,8 @@ TOOLS = [
     "escalate_issue",
     "create_next_action",
     "complete_next_action",
+    "search_knowledge",
+    "find_similar_cases",
 ]
 
 # ALLOW-cell args are chosen to survive reruns without a reset: writes point at idempotent
@@ -65,6 +67,9 @@ TOOL_ARGS = {
     "escalate_issue": {"issue_id": 102, "reason": "RBAC matrix probe."},
     "create_next_action": {"issue_id": 101, "action": "Follow up with the customer."},
     "complete_next_action": {"action_id": 5009},
+    # RAG reads (all roles): pure reads, idempotent, safe on every rerun.
+    "search_knowledge": {"query": "checkout latency at peak"},
+    "find_similar_cases": {"issue_id": 113},
 }
 
 # Which roles may call each tool (the governance matrix under test). The DENY cells that make the
@@ -82,6 +87,8 @@ ALLOWED_ROLES = {
     "escalate_issue": {"support_user", "admin"},
     "create_next_action": {"admin"},
     "complete_next_action": {"admin"},
+    "search_knowledge": {"sales_user", "support_user", "admin"},
+    "find_similar_cases": {"sales_user", "support_user", "admin"},
 }
 
 

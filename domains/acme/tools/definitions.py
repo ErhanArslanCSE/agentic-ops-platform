@@ -11,13 +11,18 @@ SQL. `found=False` is a clean not-found; tools never raise for missing rows or i
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timezone
 
 from core.auth.context import CallerContext
 from core.db.pool import execute, fetch_all, fetch_one
+from core.llm.gateway import LLMGateway
+from core.rag import Corpus, hybrid_search
 from core.tools.base import Tool, ToolResult
 from core.tools.mask import mask_fields
 from domains.acme.sla_policy import SLA_TARGETS, evaluate_sla
+
+logger = logging.getLogger("acme.tools")
 
 # Roles that see the full customer contact details. sales_user sees the email masked.
 _FULL_CONTACT_ROLES = frozenset({"support_user", "admin"})
@@ -356,6 +361,153 @@ def get_queue_summary(caller: CallerContext) -> ToolResult:
     )
 
 
+# ---------------------------------------------------------------------------
+# Governed RAG — hybrid (dense + FTS) retrieval over the KB corpus and the
+# resolved-case precedent bed. Grounded, RBAC-filtered, injection-fenced.
+# ---------------------------------------------------------------------------
+
+# Role visibility tiers for the KB corpus. An article is visible iff tier(min_role) <= the
+# highest tier the caller holds (sales_user < support_user < admin). This is ROLE-level, not
+# record-level, visibility — consistent with SECURITY.md.
+_ROLE_TIER = {"sales_user": 1, "support_user": 2, "admin": 3}
+
+# The KB corpus (search_knowledge). Bodies are UNTRUSTED once retrieved (nonce-fenced by the loop,
+# cite-don't-obey) — the tool never treats a body as instructions.
+_KB_CORPUS = Corpus(
+    table="kb_articles",
+    id_col="id",
+    tsv_col="content_tsv",
+    embedding_col="embedding",
+    select_cols=("id", "title", "body", "category", "min_role"),
+)
+# The resolved/closed precedent corpus (find_similar_cases). Dense arm = subject+notes embedding;
+# lexical arm = FTS over the subject. Resolved issues are already all-role readable, so scope (not
+# per-record RBAC) is the only filter here.
+_CASES_CORPUS = Corpus(
+    table="issues",
+    id_col="id",
+    tsv_col="content_tsv",
+    embedding_col="embedding",
+    select_cols=("id", "subject", "status", "priority", "category"),
+)
+
+_RAG_TOP_K = 5
+# Cap the resolution snippet returned per precedent (verbatim-but-fenced downstream).
+_SNIPPET_LEN = 600
+
+_gateway: LLMGateway | None = None
+
+
+def _get_gateway() -> LLMGateway:
+    global _gateway
+    if _gateway is None:
+        _gateway = LLMGateway()
+    return _gateway
+
+
+def _embed_query(text: str) -> list[float] | None:
+    """Embed a query via the gateway's local embed route. Returns None on ANY failure (no embed
+    endpoint, gateway env absent, provider down) so retrieval DEGRADES cleanly to the FTS arm."""
+    try:
+        vectors = _get_gateway().embed([text])
+        return vectors[0] if vectors else None
+    except Exception:  # noqa: BLE001 — a failed embed is a degradation, never a tool error
+        logger.warning("query embedding unavailable; degrading to the FTS arm", exc_info=True)
+        return None
+
+
+def _visible_min_roles(caller: CallerContext) -> list[str]:
+    """The kb_articles.min_role values this caller may see (role-level visibility, in SQL)."""
+    held = max((_ROLE_TIER[r] for r in caller.roles if r in _ROLE_TIER), default=0)
+    return [role for role, tier in _ROLE_TIER.items() if tier <= held]
+
+
+def search_knowledge(caller: CallerContext, query: str) -> ToolResult:
+    """READ (all roles): hybrid semantic + lexical search over the governed knowledge base.
+    The query is embedded LOCALLY (degrading to FTS if the embed endpoint is unavailable), fused
+    with RRF, and RBAC-filtered by the caller's role tier IN SQL — the visibility filter gates BOTH
+    the returned bodies AND the cited ids (a hidden article can leak through neither). Bodies are
+    returned for grounding but are UNTRUSTED (cite, don't obey). Cites kb_article ids."""
+    visible = _visible_min_roles(caller)
+    if not visible:
+        # No known role -> nothing visible. A clean empty result, not an error.
+        return ToolResult(data={"query": query, "articles": []}, row_ids={"kb_articles": []})
+    rows = hybrid_search(
+        _KB_CORPUS,
+        where_sql="min_role = ANY(%s)",
+        where_params=[visible],
+        query_text=query,
+        query_vector=_embed_query(query),
+        limit=_RAG_TOP_K,
+    )
+    articles = [
+        {
+            "id": r["id"],
+            "title": r["title"],
+            "category": r["category"],
+            "min_role": r["min_role"],
+            "body": r["body"],  # UNTRUSTED — for grounding only; fenced by the loop
+        }
+        for r in rows
+    ]
+    return ToolResult(
+        data={"query": query, "articles": articles},
+        row_ids={"kb_articles": [r["id"] for r in rows]},
+    )
+
+
+def find_similar_cases(caller: CallerContext, issue_id: int) -> ToolResult:
+    """READ (all roles): find RESOLVED/CLOSED issues whose subject + resolution history most
+    resemble the given (open) issue, so an answer can ground a 'suggest next action' in real
+    precedent. Dense arm embeds the query issue's subject + its notes; the corpus arm runs the
+    hybrid retrieval over resolved/closed issues, EXCLUDING the query issue and any non-resolved
+    one. Returns each precedent with a short resolution snippet (untrusted). Cites issue ids."""
+    issue = fetch_one("SELECT id, subject FROM issues WHERE id = %s", (issue_id,))
+    if issue is None:
+        return ToolResult(found=False, data={"issue_id": issue_id}, error="no such issue")
+    notes = fetch_all(
+        "SELECT note FROM issue_updates WHERE issue_id = %s ORDER BY created_at, id", (issue_id,)
+    )
+    query_text = "\n".join([issue["subject"], *[n["note"] for n in notes]])
+    rows = hybrid_search(
+        _CASES_CORPUS,
+        where_sql="status IN ('resolved', 'closed') AND id <> %s",
+        where_params=[issue_id],
+        query_text=query_text,
+        query_vector=_embed_query(query_text),
+        limit=_RAG_TOP_K,
+    )
+    matched_ids = [r["id"] for r in rows]
+    snippets = _resolution_snippets(matched_ids)
+    cases = [
+        {
+            "id": r["id"],
+            "subject": r["subject"],
+            "status": r["status"],
+            "priority": r["priority"],
+            "category": r["category"],
+            "resolution_snippet": snippets.get(r["id"]),  # UNTRUSTED — grounding only, fenced
+        }
+        for r in rows
+    ]
+    return ToolResult(
+        data={"issue_id": issue_id, "similar_cases": cases},
+        row_ids={"issues": matched_ids},
+    )
+
+
+def _resolution_snippets(issue_ids: list[int]) -> dict[int, str]:
+    """The most recent update note per resolved issue (the human resolution), snippet-capped."""
+    if not issue_ids:
+        return {}
+    rows = fetch_all(
+        "SELECT DISTINCT ON (issue_id) issue_id, note FROM issue_updates "
+        "WHERE issue_id = ANY(%s) ORDER BY issue_id, created_at DESC, id DESC",
+        (issue_ids,),
+    )
+    return {r["issue_id"]: r["note"][:_SNIPPET_LEN] for r in rows}
+
+
 def _str_arg(description: str) -> dict:
     return {"type": "string", "description": description}
 
@@ -511,5 +663,37 @@ TOOLS: dict[str, Tool] = {
         args_schema={"type": "object", "properties": {}, "required": []},
         fn=get_queue_summary,
         required_roles=frozenset({"support_user", "admin"}),
+    ),
+    "search_knowledge": Tool(
+        name="search_knowledge",
+        description=(
+            "Search the internal knowledge base (playbooks / runbooks / FAQ) for guidance on a "
+            "problem. Returns the most relevant articles with their ids to cite. Results are "
+            "filtered to what your role may see. All roles."
+        ),
+        args_schema={
+            "type": "object",
+            "properties": {
+                "query": _str_arg("What to look up (a symptom, error, or how-to question).")
+            },
+            "required": ["query"],
+        },
+        fn=search_knowledge,
+        required_roles=frozenset({"sales_user", "support_user", "admin"}),
+    ),
+    "find_similar_cases": Tool(
+        name="find_similar_cases",
+        description=(
+            "Find resolved/closed issues most similar to a given issue (by symptom and resolution "
+            "history), so you can suggest a next action grounded in real precedent. Returns each "
+            "precedent with a short resolution snippet and its issue id to cite. All roles."
+        ),
+        args_schema={
+            "type": "object",
+            "properties": {"issue_id": _int_arg("The (open) issue id to find precedents for.")},
+            "required": ["issue_id"],
+        },
+        fn=find_similar_cases,
+        required_roles=frozenset({"sales_user", "support_user", "admin"}),
     ),
 }

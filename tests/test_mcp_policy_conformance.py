@@ -46,6 +46,9 @@ EXPECTED_POLICY = {
     # next-action lifecycle (admin only)
     "create_next_action": {"admin"},
     "complete_next_action": {"admin"},
+    # governed RAG reads (all roles; KB visibility is role-filtered IN the tool SQL, not by policy)
+    "search_knowledge": {"sales_user", "support_user", "admin"},
+    "find_similar_cases": {"sales_user", "support_user", "admin"},
 }
 
 # Skills are governed identically (they also fail closed on an empty role set).

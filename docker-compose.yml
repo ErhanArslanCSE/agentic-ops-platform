@@ -135,6 +135,12 @@ services:
       JWT_ISSUER: ${JWT_ISSUER:-http://keycloak:8080/realms/acme}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-acme-app}
       KEYCLOAK_JWKS_URL: ${KEYCLOAK_JWKS_URL:-http://keycloak:8080/realms/acme/protocol/openid-connect/certs}
+      # The MCP process embeds the search_knowledge / find_similar_cases QUERY at retrieval time
+      # via the gateway's local `embed` route. It gets the gateway URL + master key ONLY (never a
+      # model-vendor key — that stays confined to the litellm service); if the gateway is
+      # unreachable, retrieval degrades to the FTS arm and still returns cited rows.
+      LITELLM_BASE_URL: ${LITELLM_BASE_URL:-http://litellm:4000}
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-dev-only-litellm-master-key-change-me}
       # Hostname the in-network app reaches us by (MCP_URL host). FastMCP's Host/DNS-rebinding
       # guard stays ON; this just trusts the internal compose hostname. The host publish is
       # loopback-only (127.0.0.1); the real authorization boundary is the per-call JWT re-validation.
@@ -152,6 +158,12 @@ services:
         condition: service_healthy
       keycloak:
         condition: service_healthy
+      litellm:
+        condition: service_healthy
+      # Start only after the corpus is embedded, so search_knowledge/find_similar_cases have
+      # vectors on a plain `docker compose up` (the embed step is a one-time bootstrap cost).
+      embedder:
+        condition: service_completed_successfully
     healthcheck:
       test:
         ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health').read()"]
@@ -213,6 +225,8 @@ services:
         condition: service_healthy
       mcp:
         condition: service_healthy
+      embedder:
+        condition: service_completed_successfully
     # Liveness only — deliberately does NOT call the LLM, so the stack goes green on a fresh
     # clone with an empty .env (no GEMINI_API_KEY).
     healthcheck:
@@ -244,6 +258,40 @@ services:
       timeout: 5s
       retries: 40
       start_period: 20s
+
+  # One-shot bootstrap: embed the governed RAG corpus LOCALLY, then exit 0. Runs the same app
+  # image, but as the DB OWNER (container-internal DATABASE_URL) so it can WRITE vectors while the
+  # app + MCP keep the SELECT-only acme_app DSN — acme_app never gains write on the corpus. It
+  # calls the gateway's local `embed` route (nomic-embed-text in `ollama`), so the corpus never
+  # leaves the estate. Idempotent (only NULL embeddings); app + mcp wait for it to complete, so a
+  # plain `docker compose up` yields a fully-embedded stack. Re-run on demand with `make embed`.
+  embedder:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: "no"
+    environment:
+      DOMAIN: ${DOMAIN:-acme}
+      # Plain `python scripts/...` (not uvicorn) doesn't add the workdir to sys.path — make /app
+      # importable so `import core.llm.gateway` resolves.
+      PYTHONPATH: /app
+      # DB OWNER DSN — container-internal, migration/seed-class privilege. NOT on the app/mcp env.
+      OWNER_DATABASE_URL: ${DATABASE_URL:-postgresql://acme:dev-only-postgres-password-change-me@postgres:5432/acme}
+      # Gateway (master key only, never a model-vendor key) — routes `embed` -> the local ollama.
+      LITELLM_BASE_URL: ${LITELLM_BASE_URL:-http://litellm:4000}
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-dev-only-litellm-master-key-change-me}
+    command: ["python", "scripts/build-embeddings.py"]
+    volumes:
+      - ./core:/app/core
+      - ./domains:/app/domains
+      - ./scripts:/app/scripts
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+      litellm:
+        condition: service_healthy
 
   phoenix:
     image: arizephoenix/phoenix:17.20.0

@@ -4,7 +4,7 @@
 .DEFAULT_GOAL := help
 COMPOSE := docker compose
 
-.PHONY: help up down reset logs ps seed validate-seed verify test eval seam lock token inspect-token audit-immutable rbac-check verify-audit-chain
+.PHONY: help up down reset logs ps seed embed validate-seed verify test eval seam lock token inspect-token audit-immutable rbac-check verify-audit-chain
 
 help: ## List targets
 	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | sort | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -28,6 +28,12 @@ ps: ## Show service status (health column)
 seed: ## Idempotently re-apply the Acme schema + seed into the running Postgres
 	$(COMPOSE) exec -T postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' < domains/acme/schema.sql
 	$(COMPOSE) exec -T postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' < domains/acme/seed.sql
+
+embed: ## Populate the RAG vectors LOCALLY (kb_articles + resolved-issue embeddings). Idempotent.
+	# Runs scripts/build-embeddings.py as the DB owner via the one-shot `embedder` service against
+	# the running stack (needs postgres + ollama + litellm healthy). `make reset`/`up` already run
+	# this once; re-run after adding a KB article or resolving an issue (only NULL embeddings).
+	$(COMPOSE) run --rm embedder
 
 validate-seed: ## Assert the live seed still provides every coverage fixture the demo/eval depend on
 	APP_DATABASE_URL="$${APP_DATABASE_URL:-postgresql://acme_app:acme_app-dev-throwaway@localhost:15432/acme}" \
