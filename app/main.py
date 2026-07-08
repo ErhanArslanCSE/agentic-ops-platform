@@ -177,10 +177,6 @@ def _ops_links() -> list[dict[str, str]]:
             "label": "Auth · Keycloak",
             "url": os.environ.get("KEYCLOAK_UI_URL", "http://localhost:18080/admin/"),
         },
-        {
-            "label": "Gateway · LiteLLM",
-            "url": os.environ.get("LITELLM_UI_URL", "http://localhost:14000/ui/"),
-        },
     ]
 
 

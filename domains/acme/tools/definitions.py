@@ -30,6 +30,10 @@ _ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
 }
 # pg_trgm similarity floor for the fuzzy customer-name fallback.
 _FUZZY_THRESHOLD = 0.3
+# If the top two fuzzy matches are within this similarity of each other, the query is ambiguous
+# (e.g. "Umbrella" between "Umbrella Industries" and "Umbrella Industrial") — report it rather
+# than silently returning one, which could be the wrong company.
+_FUZZY_AMBIGUOUS_EPS = 0.05
 
 
 def get_customer_profile(caller: CallerContext, customer_name: str) -> ToolResult:
@@ -42,14 +46,23 @@ def get_customer_profile(caller: CallerContext, customer_name: str) -> ToolResul
     )
     match_type = "exact"
     if row is None:
-        # Lexical trigram fuzzy match (pg_trgm), NOT embeddings — the right tool for
-        # short-string typos at this scale (ADR-0002). Pass the query as a bound param twice.
-        row = fetch_one(
+        # Lexical trigram fuzzy match (pg_trgm), NOT embeddings — the right tool for short-string
+        # typos at this scale (ADR-0002). Fetch the top TWO so a near-tie between two customers is
+        # reported as AMBIGUOUS rather than silently returning one (possibly the wrong company).
+        rows = fetch_all(
             "SELECT id, name, email, segment, similarity(name, %s) AS score "
             "FROM customers WHERE similarity(name, %s) > %s "
-            "ORDER BY score DESC, id LIMIT 1",
+            "ORDER BY score DESC, id LIMIT 2",
             (customer_name, customer_name, _FUZZY_THRESHOLD),
         )
+        if len(rows) >= 2 and (rows[0]["score"] - rows[1]["score"]) < _FUZZY_AMBIGUOUS_EPS:
+            candidates = [r["name"] for r in rows]
+            return ToolResult(
+                found=False,
+                data={"query": customer_name, "candidates": candidates},
+                error=f"ambiguous customer name — multiple close matches ({', '.join(candidates)})",
+            )
+        row = rows[0] if rows else None
         match_type = "fuzzy"
     if row is None:
         return ToolResult(found=False, data={"query": customer_name}, error="no matching customer")

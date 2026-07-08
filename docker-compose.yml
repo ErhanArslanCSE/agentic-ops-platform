@@ -185,6 +185,8 @@ services:
       # OTel traces -> Phoenix (OTLP/HTTP). Redaction runs in the export path. Unset => tracing
       # is a no-op (Phoenix is strictly droppable; structured logs + latency remain).
       PHOENIX_COLLECTOR_ENDPOINT: ${PHOENIX_COLLECTOR_ENDPOINT:-http://phoenix:6006}
+      # The named Phoenix project traces land in (not "default").
+      PHOENIX_PROJECT_NAME: ${PHOENIX_PROJECT_NAME:-agentic-ops-platform}
     command:
       ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
     volumes:

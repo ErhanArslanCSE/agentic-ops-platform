@@ -41,7 +41,18 @@ def setup_tracing(service_name: str) -> bool:
         if not traces_url.endswith("/v1/traces"):
             traces_url = f"{traces_url}/v1/traces"
 
-        provider = TracerProvider(resource=Resource.create({"service.name": service_name}))
+        provider = TracerProvider(
+            resource=Resource.create(
+                {
+                    "service.name": service_name,
+                    # Phoenix groups traces by this — a NAMED project (not "default"). The app and
+                    # MCP share one project, distinguished within it by service.name.
+                    "openinference.project.name": os.environ.get(
+                        "PHOENIX_PROJECT_NAME", "agentic-ops-platform"
+                    ),
+                }
+            )
+        )
         # Redaction sits in the EXPORT path — the last hop before OTLP send.
         provider.add_span_processor(
             BatchSpanProcessor(RedactingSpanExporter(OTLPSpanExporter(endpoint=traces_url)))

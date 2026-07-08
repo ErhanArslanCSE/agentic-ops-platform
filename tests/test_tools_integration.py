@@ -48,6 +48,14 @@ def test_get_customer_profile_near_duplicate_resolves_to_best_match():
     assert r.row_ids == {"customers": [3]}
 
 
+def test_get_customer_profile_ambiguous_fuzzy_is_reported_not_guessed():
+    # A bare "Umbrella" is a near-tie between the two Umbrella customers — reported as AMBIGUOUS,
+    # not silently resolved to one (which could be the wrong company).
+    r = get_customer_profile(SUPPORT, "Umbrella")
+    assert r.found is False and "ambiguous" in (r.error or "")
+    assert set(r.data.get("candidates", [])) == {"Umbrella Industries", "Umbrella Industrial"}
+
+
 def test_get_customer_profile_not_found_is_clean():
     r = get_customer_profile(SUPPORT, "No Such Company Ltd")
     assert r.found is False and r.error and r.row_ids == {}

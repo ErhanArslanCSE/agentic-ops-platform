@@ -12,7 +12,11 @@ INSERT INTO customers (id, name, email, segment, created_at) VALUES
   (1, 'Globex Corporation',  'ops@globex.example',      'enterprise', '2025-11-01T09:00:00Z'),
   (2, 'Initech LLC',         'support@initech.example', 'smb',        '2026-01-15T09:00:00Z'),
   (3, 'Umbrella Industries', 'it@umbrella.example',     'enterprise', '2026-02-20T09:00:00Z'),
-  (4, 'Umbrella Industrial', 'facilities@umbrella-ind.example', 'smb', '2026-03-11T09:00:00Z')
+  (4, 'Umbrella Industrial', 'facilities@umbrella-ind.example', 'smb', '2026-03-11T09:00:00Z'),
+  -- 5 (Soylent) and 6 (Hooli) make the escalation Skill's HIGH and MEDIUM tiers reachable from
+  -- seed (Globex is Critical, Initech is Low), so all four risk tiers are exercisable.
+  (5, 'Soylent Corp',        'sre@soylent.example',     'enterprise', '2026-05-01T09:00:00Z'),
+  (6, 'Hooli Inc',           'support@hooli.example',   'smb',        '2026-05-20T09:00:00Z')
 ON CONFLICT (id) DO NOTHING;
 
 -- ---- Issues ----
@@ -23,7 +27,11 @@ INSERT INTO issues (id, customer_id, subject, status, priority, opened_at, updat
   (102, 1, 'Intermittent 500s on the reporting API',    'open',     'urgent', '2026-04-10T11:00:00Z', '2026-06-25T16:00:00Z'),
   (103, 1, 'Billing export missing rows',               'pending',  'medium', '2026-06-01T08:00:00Z', '2026-06-18T09:00:00Z'),
   (104, 2, 'Password reset email not arriving',         'open',     'medium', '2026-06-15T13:00:00Z', '2026-06-16T13:00:00Z'),
-  (105, 3, 'Onboarding SSO metadata mismatch',          'resolved', 'low',    '2026-03-01T10:00:00Z', '2026-03-05T10:00:00Z')
+  (105, 3, 'Onboarding SSO metadata mismatch',          'resolved', 'low',    '2026-03-01T10:00:00Z', '2026-03-05T10:00:00Z'),
+  -- 106 is a RECENT urgent (not aged) -> Soylent assesses HIGH (Critical needs an AGED urgent).
+  (106, 5, 'Checkout API returning 500s intermittently','open',     'urgent', '2026-07-01T10:00:00Z', '2026-07-02T10:00:00Z'),
+  -- 107 is a RECENT high with no urgent -> Hooli assesses MEDIUM.
+  (107, 6, 'Report export slow for large accounts',     'open',     'high',   '2026-07-01T09:00:00Z', '2026-07-02T09:00:00Z')
 ON CONFLICT (id) DO NOTHING;
 
 -- ---- Issue updates ----
