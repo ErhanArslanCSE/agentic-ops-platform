@@ -13,6 +13,12 @@ never any of this.
 | `issue_priority` | `low`, `medium`, `high`, `urgent` | `issues.priority`; a grounded risk signal for the escalation summary |
 | `audit_outcome` | `ALLOWED`, `DENIED`, `ERROR`, `AUTH_FAILED` | `audit_log.outcome` |
 
+> **Identity is not duplicated in the database.** The case-study brief lists `users` / `user_roles` tables,
+> but users and roles are owned by **Keycloak** (the realm, minted on import) — the single source of truth for
+> identity. Authorization is re-derived from the validated token every request, never from a DB table;
+> `audit_log` references the immutable Keycloak `sub` (`user_id`) for attribution. Mirroring users/roles into
+> Postgres would be a second identity source to keep in sync, so it is deliberately omitted.
+
 ## Tables
 
 ### `customers`

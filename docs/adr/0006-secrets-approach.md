@@ -21,6 +21,10 @@ committed secret is not just a bug; it is published and has to be assumed compro
 - No dedicated **secret manager** is built. A managed secret store (e.g. Vault or a cloud KMS) with rotation
   is recorded as **designed-for, not built**; the trigger is any real deployment beyond a single-operator
   demo, where shared access and rotation make a plain `.env` insufficient.
+- The app authenticates to the LiteLLM gateway with the gateway **master key** in this dev setup. A
+  budget-scoped, least-privilege **virtual key** for the app (so an app compromise cannot administer the
+  gateway) is **designed-for, not built** — it needs LiteLLM's key-management DB mode; the trigger is any
+  shared/production deployment. The model-vendor key stays confined to the gateway either way.
 
 ## Consequences
 

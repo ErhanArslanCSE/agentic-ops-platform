@@ -1,8 +1,0 @@
-# domains/acme/roles.yaml — role → tool access map for the Acme pack.
-#
-# STEP 03 SCAFFOLD: placeholder. The real role/tool bindings are authored alongside the
-# domain tools (step 07/08). RBAC is ENFORCED as explicit server-side code at the MCP
-# tool boundary — this file documents the intended mapping for the pack; it is not the
-# enforcement mechanism and must never be the only thing standing between a role and a
-# tool. Roles themselves are minted by Keycloak (step 04): sales_user, support_user, admin.
-roles: {}

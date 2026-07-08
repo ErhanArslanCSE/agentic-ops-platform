@@ -199,7 +199,7 @@ swappable client pack:
   masking, the projection helper), `skills/` (the skill runner), `db/`, `audit/` (the hash-chain), `memory/`
   (the Redis session store), `observability/` (the redacting exporter), and `eval/`.
 - **`domains/acme/`** holds everything client-specific: `schema.sql`, `seed.sql`, `tools/` (the five tool
-  definitions), `skills/` (the escalation summary), `roles.yaml`, and `prompts/`. The active domain is
+  definitions), `skills/` (the escalation summary), and `prompts/`. The active domain is
   selected by the `DOMAIN` environment variable, and the exact set of files a new client swaps is listed in
   [`../DOMAIN_PACK.md`](../DOMAIN_PACK.md).
 

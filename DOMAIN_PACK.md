@@ -14,4 +14,5 @@ The platform is not welded to Acme: the domain is a swappable pack under `domain
 | `keycloak/realm.json` | realm: roles + test users (must match the tools' `required_roles`) |
 
 RBAC stays explicit code at the tool boundary — it lives in the pack's `required_roles`, not a plugin
-framework. The LLM provider is a separate swap: one line in `litellm/config.yaml` (`LLM_PROVIDER`).
+framework. The LLM is a separate swap: the route (cloud/local) is the `LLM_PROVIDER` env var, and the cloud
+vendor is one line in `litellm/config.yaml` (the `model:` line).
