@@ -1,8 +1,9 @@
 """Conformance tests for the RBAC policy + registration (unit, no live services).
 
-These pin the exact 3-role x 5-tool authorization matrix so a domain pack can't silently
-self-escalate a tool's roles, and they prove the boundary fail-closes: no tool ships with an
-empty role set, and every exposed MCP tool is one the governed registrar wrapped.
+These pin the exact per-tool authorization matrix (3 roles across the full tool + skill set) so
+a domain pack can't silently self-escalate a tool's roles, and they prove the boundary
+fail-closes: no tool ships with an empty role set, and every exposed MCP tool is one the
+governed registrar wrapped.
 """
 
 from __future__ import annotations
@@ -31,16 +32,26 @@ KNOWN_ROLES = frozenset({"sales_user", "support_user", "admin"})
 # The pinned matrix. If a tool's roles drift from this, that's a governance change and MUST
 # fail here (not silently ship).
 EXPECTED_POLICY = {
+    # per-customer reads (all roles)
     "get_customer_profile": {"sales_user", "support_user", "admin"},
     "get_open_issues": {"sales_user", "support_user", "admin"},
     "summarize_issue_history": {"sales_user", "support_user", "admin"},
+    "list_next_actions": {"sales_user", "support_user", "admin"},
+    # queue/SLA read (support + admin)
+    "get_queue_summary": {"support_user", "admin"},
+    # issue writes (support + admin)
     "update_issue_status": {"support_user", "admin"},
+    "add_issue_update": {"support_user", "admin"},
+    "escalate_issue": {"support_user", "admin"},
+    # next-action lifecycle (admin only)
     "create_next_action": {"admin"},
+    "complete_next_action": {"admin"},
 }
 
 # Skills are governed identically (they also fail closed on an empty role set).
 EXPECTED_SKILL_POLICY = {
     "escalation_summary": {"sales_user", "support_user", "admin"},
+    "sla_status": {"support_user", "admin"},
 }
 
 

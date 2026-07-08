@@ -1,8 +1,8 @@
-"""Integration tests for the 5 domain tools against the live seeded DB.
+"""Integration tests for the domain tools against the live seeded DB.
 
 Run via `make test` (needs the stack up + a host-reachable APP_DATABASE_URL for acme_app,
 and a freshly seeded DB — `make reset`). These call the tools directly, no agent, and assert
-row-ids, the field mask, fuzzy match, and clean not-found handling.
+row-ids, the field mask, fuzzy match, lifecycle writes, and clean not-found handling.
 """
 
 from __future__ import annotations
@@ -10,19 +10,26 @@ from __future__ import annotations
 import pytest
 
 from core.auth.context import CallerContext
+from core.db.pool import fetch_all
 from domains.acme.tools.definitions import (
+    _MAX_NOTE_LEN,
+    add_issue_update,
+    complete_next_action,
     create_next_action,
+    escalate_issue,
     get_customer_profile,
     get_open_issues,
+    get_queue_summary,
+    list_next_actions,
     summarize_issue_history,
     update_issue_status,
 )
 
 pytestmark = pytest.mark.integration
 
-SALES = CallerContext(user_id="sales", roles=frozenset({"sales_user"}))
-SUPPORT = CallerContext(user_id="support", roles=frozenset({"support_user"}))
-ADMIN = CallerContext(user_id="admin", roles=frozenset({"admin"}))
+SALES = CallerContext(user_id="sales", roles=frozenset({"sales_user"}), username="sales")
+SUPPORT = CallerContext(user_id="support", roles=frozenset({"support_user"}), username="support")
+ADMIN = CallerContext(user_id="admin", roles=frozenset({"admin"}), username="admin")
 
 
 # ---- get_customer_profile: exact, fuzzy, not-found, mask ----
@@ -139,3 +146,133 @@ def test_create_next_action_writes_and_grounds():
 
 def test_create_next_action_unknown_issue_not_found():
     assert create_next_action(ADMIN, 999999, "x").found is False
+
+
+def test_create_next_action_accepts_optional_due_at():
+    r = create_next_action(ADMIN, 101, "Time-boxed follow up.", due_at="2099-01-01T00:00:00Z")
+    assert r.found and r.data["due_at"] == "2099-01-01T00:00:00Z"
+    new_id = r.row_ids["next_actions"][0]
+    stored = fetch_all("SELECT due_at FROM next_actions WHERE id = %s", (new_id,))[0]["due_at"]
+    assert stored is not None
+
+
+# ---- list_next_actions (read, all roles) ----
+
+
+def test_list_next_actions_flags_the_overdue_action_on_issue_101():
+    r = list_next_actions(SALES, 101)
+    assert r.found
+    assert r.row_ids["issues"] == [101]
+    by_id = {a["id"]: a for a in r.data["next_actions"]}
+    # 5002 is the seeded OPEN + OVERDUE demo target (due 9 days ago).
+    assert 5002 in by_id, "the overdue demo action 5002 must be present on issue 101"
+    assert by_id[5002]["status"] == "open" and by_id[5002]["overdue"] is True
+    assert set(r.row_ids["next_actions"]) == set(by_id)
+
+
+def test_list_next_actions_unknown_issue_not_found():
+    assert list_next_actions(SALES, 999999).found is False
+
+
+# ---- complete_next_action (write, idempotent) ----
+
+
+def test_complete_next_action_lifecycle_and_idempotent():
+    # Create a fresh disposable action so the open->done transition is tested independently of
+    # test ordering (the seeded throwaway 5009 is also exercised by the RBAC matrix cell).
+    created = create_next_action(ADMIN, 101, "[test] disposable action to complete.")
+    action_id = created.row_ids["next_actions"][0]
+
+    r = complete_next_action(ADMIN, action_id)
+    assert r.found and r.data["status"] == "done" and r.data["already_done"] is False
+    assert r.data["done_by"] == "admin"
+    assert r.row_ids == {"next_actions": [action_id]}
+    row = fetch_all(
+        "SELECT status, done_at, done_by FROM next_actions WHERE id = %s", (action_id,)
+    )[0]
+    assert row["status"] == "done" and row["done_at"] is not None and row["done_by"] == "admin"
+
+    # Idempotent: completing an already-done action is a clean no-op.
+    again = complete_next_action(ADMIN, action_id)
+    assert again.found and again.data["status"] == "done" and again.data["already_done"] is True
+
+
+def test_complete_next_action_unknown_not_found():
+    assert complete_next_action(ADMIN, 999999).found is False
+
+
+# ---- escalate_issue (write, idempotent on the null->set transition) ----
+
+
+def test_escalate_issue_sets_state_and_writes_one_note_idempotently():
+    # 110 is an OPEN, un-escalated, low-priority issue in the seed. Escalating it raises priority
+    # to urgent and writes exactly one escalation note; a repeat call is a no-op.
+    r = escalate_issue(SUPPORT, 110, "Customer pushing for a fix.")
+    assert r.found and r.data["escalated"] is True
+    assert r.row_ids["issues"] == [110]
+    issue = fetch_all("SELECT priority, escalated_at FROM issues WHERE id = 110")[0]
+    assert issue["escalated_at"] is not None
+    assert issue["priority"] == "urgent"  # raised from low
+    esc_note_sql = "SELECT count(*) AS n FROM issue_updates WHERE issue_id = 110 AND note LIKE %s"
+    note_count = fetch_all(esc_note_sql, ("Escalated by %",))[0]["n"]
+    assert note_count == 1, "exactly one escalation note on the null->set transition"
+
+    # Idempotent rerun: no second note, timestamp unchanged, still urgent.
+    before_ts = issue["escalated_at"]
+    r2 = escalate_issue(SUPPORT, 110, "second call")
+    assert r2.found and r2.data["already_escalated"] is True
+    assert "issue_updates" not in r2.row_ids  # no note on a no-op
+    after = fetch_all("SELECT priority, escalated_at FROM issues WHERE id = 110")[0]
+    assert after["escalated_at"] == before_ts and after["priority"] == "urgent"
+    note_count_after = fetch_all(esc_note_sql, ("Escalated by %",))[0]["n"]
+    assert note_count_after == 1, "a repeat escalation must not duplicate the note"
+
+
+def test_escalate_issue_unknown_not_found():
+    assert escalate_issue(SUPPORT, 999999, "x").found is False
+
+
+# ---- add_issue_update (write) ----
+
+
+def test_add_issue_update_inserts_and_grounds():
+    r = add_issue_update(SUPPORT, 104, "Chased the customer's IT team for the allowlist.")
+    assert r.found
+    new_id = r.data["id"]
+    assert r.row_ids == {"issues": [104], "issue_updates": [new_id]}
+    row = fetch_all("SELECT issue_id, author, note FROM issue_updates WHERE id = %s", (new_id,))[0]
+    assert row["issue_id"] == 104 and row["author"] == "support"
+
+
+def test_add_issue_update_caps_note_length():
+    r = add_issue_update(SUPPORT, 104, "x" * (_MAX_NOTE_LEN + 500))
+    assert r.found and len(r.data["note"]) == _MAX_NOTE_LEN
+    stored = fetch_all(
+        "SELECT length(note) AS n FROM issue_updates WHERE id = %s", (r.data["id"],)
+    )[0]["n"]
+    assert stored == _MAX_NOTE_LEN
+
+
+def test_add_issue_update_unknown_issue_not_found():
+    assert add_issue_update(SUPPORT, 999999, "x").found is False
+
+
+# ---- get_queue_summary (zero-arg read) ----
+
+
+def test_get_queue_summary_aggregates_the_board():
+    r = get_queue_summary(SUPPORT)
+    assert r.found
+    d = r.data
+    # Board-wide status counts cover the whole board; the open queue drives the rest.
+    assert d["by_status"].get("open", 0) >= 1
+    assert d["open_count"] == sum(d["by_priority"].values())
+    assert d["open_count"] == sum(d["category_breakdown"].values())
+    assert d["escalated_count"] >= 1  # >=1 open escalated issue seeded
+    assert d["sla_breach_count"] >= 1  # >=1 breaching open issue seeded
+    assert d["oldest_open_id"] is not None and d["oldest_open_at"] is not None
+    assert d["sla_targets_hours"]["urgent"] == 24
+    # Grounded to the counted open-issue ids (the "traceable to rows" pillar).
+    assert len(r.row_ids["issues"]) == d["open_count"]
+    # The category breakdown (top-problem-areas KPI) only uses governed enum labels.
+    assert set(d["category_breakdown"]) <= {"api-errors", "latency", "billing", "auth", "other"}

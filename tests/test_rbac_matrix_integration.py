@@ -1,8 +1,11 @@
 """The RBAC matrix, proven end-to-end through the live MCP server (integration).
 
-3 roles x 5 tools = 15 cells, each driven by a RAW MCP client carrying a real Keycloak bearer,
-asserting the correct ALLOW/DENY AND the matching audit_log row (the audit trail is the oracle,
-not the model's account). Plus: a forged token is rejected AT the boundary and logged AUTH_FAILED.
+3 roles across the full leaf-tool set (a tiered matrix, NOT a flat 3xN product), each cell driven
+by a RAW MCP client carrying a real Keycloak bearer, asserting the correct ALLOW/DENY AND the
+matching audit_log row (the audit trail is the oracle, not the model's account). The tiers make
+the roles visibly distinct: sales = per-customer reads only; support adds queue/SLA reads + issue
+writes but NOT next-action lifecycle; admin = full. Plus: a forged token is rejected AT the
+boundary and logged AUTH_FAILED.
 
 Run via `make test` with the stack up. Env (host-reachable, with standard-port defaults):
   KC_URL (default http://localhost:18080), MCP_URL (default http://localhost:18001/mcp),
@@ -35,25 +38,50 @@ TOOLS = [
     "get_customer_profile",
     "get_open_issues",
     "summarize_issue_history",
+    "list_next_actions",
+    "get_queue_summary",
     "update_issue_status",
+    "add_issue_update",
+    "escalate_issue",
     "create_next_action",
+    "complete_next_action",
 ]
 
+# ALLOW-cell args are chosen to survive reruns without a reset: writes point at idempotent
+# no-ops or a dedicated throwaway row.
+#   - escalate_issue -> 102 (already escalated in the seed): a pure idempotent no-op.
+#   - complete_next_action -> 5009 (the disposable RBAC write-cell action): open->done once,
+#     then an idempotent no-op on every rerun.
+#   - add_issue_update just appends a note (append-only; a rerun adds another, never breaks).
+#   - create_next_action inserts a fresh row each run (fresh id via the seed's setval tail).
 TOOL_ARGS = {
     "get_customer_profile": {"customer_name": "Meridian Retail Group"},
     "get_open_issues": {"customer_name": "Meridian Retail Group"},
     "summarize_issue_history": {"issue_id": 102},
+    "list_next_actions": {"issue_id": 101},
+    "get_queue_summary": {},
     "update_issue_status": {"issue_id": 104, "status": "pending"},
+    "add_issue_update": {"issue_id": 104, "note": "RBAC matrix probe note."},
+    "escalate_issue": {"issue_id": 102, "reason": "RBAC matrix probe."},
     "create_next_action": {"issue_id": 101, "action": "Follow up with the customer."},
+    "complete_next_action": {"action_id": 5009},
 }
 
-# Which roles may call each tool (the governance matrix under test).
+# Which roles may call each tool (the governance matrix under test). The DENY cells that make the
+# tiers distinct: sales -> get_queue_summary / add_issue_update / escalate_issue (queue/SLA reads
+# and issue writes are support+admin); support -> complete_next_action / create_next_action
+# (next-action lifecycle is admin-only).
 ALLOWED_ROLES = {
     "get_customer_profile": {"sales_user", "support_user", "admin"},
     "get_open_issues": {"sales_user", "support_user", "admin"},
     "summarize_issue_history": {"sales_user", "support_user", "admin"},
+    "list_next_actions": {"sales_user", "support_user", "admin"},
+    "get_queue_summary": {"support_user", "admin"},
     "update_issue_status": {"support_user", "admin"},
+    "add_issue_update": {"support_user", "admin"},
+    "escalate_issue": {"support_user", "admin"},
     "create_next_action": {"admin"},
+    "complete_next_action": {"admin"},
 }
 
 
