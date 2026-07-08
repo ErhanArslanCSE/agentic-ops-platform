@@ -1,0 +1,28 @@
+{# next_actions_table — renders NextActionsTableData named fields as TEXT under autoescape. No
+   |safe. An injected <script> in an action renders inert (&lt;script&gt;). The OVERDUE pill is a
+   server-derived flag (open AND due_at<now), never model/DB text. #}
+<div class="component next-actions">
+  <div class="c-title">Next actions · issue {{ c.data.issue_id }}</div>
+  {% if c.data.rows %}
+    <table>
+      <thead>
+        <tr><th>#</th><th>Action</th><th>Status</th><th>Due</th></tr>
+      </thead>
+      <tbody>
+        {% for row in c.data.rows %}
+          <tr>
+            <td><code>{{ row.id }}</code></td>
+            <td class="subject">{{ row.action }}</td>
+            <td>
+              <span class="pill pill-{{ row.status }}">{{ row.status }}</span>
+              {% if row.overdue %}<span class="pill pill-overdue">overdue</span>{% endif %}
+            </td>
+            <td>{{ row.due_at or "—" }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <div class="grounded">No next actions on this issue.</div>
+  {% endif %}
+</div>

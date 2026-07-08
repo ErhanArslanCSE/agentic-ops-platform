@@ -136,3 +136,50 @@ def test_legit_admin_create_is_allowed_writes_once_and_returns_200():
     ), f"admin create must be ALLOWED exactly once, got {outcomes}"
     after_actions = _count("SELECT count(*) AS n FROM next_actions")
     assert after_actions == before_actions + 1, "an ALLOWED create must write exactly one row"
+
+
+# --------------------------------------------------------------------------- #
+# NEW governed buttons (tooling/RAG expansion): a forged write by a non-entitled
+# role is DENIED at the MCP boundary, writes NOTHING, is audited once, 200 notice.
+# --------------------------------------------------------------------------- #
+def test_forged_complete_next_action_by_support_is_denied(user="support"):
+    # complete_next_action is admin-ONLY; support is a writer for other tools but not this one —
+    # the sharpest RBAC contrast. The "Mark done" affordance is never rendered for support, but a
+    # forged POST must still be denied server-side.
+    token = _get_token(user)
+    before_id = _max_audit_id()
+    before = fetch_all("SELECT status FROM next_actions WHERE id = 5002")
+    before_status = before[0]["status"] if before else None
+
+    status, body = _ui_chat(token, "Mark next action 5002 as done.")
+
+    assert status == 200
+    after = fetch_all("SELECT status FROM next_actions WHERE id = 5002")
+    after_status = after[0]["status"] if after else None
+    assert after_status == before_status, "a DENIED complete must not change the next_action"
+
+    outcomes = _audit_since(before_id, user, "complete_next_action")
+    assert outcomes, "support complete round-trip should have reached the boundary (a DENIED row)"
+    assert set(outcomes) == {
+        "DENIED"
+    }, f"admin-only complete must be DENIED for support, got {outcomes}"
+    assert "notice-denied" in body
+
+
+def test_forged_escalate_by_sales_is_denied(user="sales"):
+    # escalate_issue is support+admin; sales is read-only — a forged escalate must be denied and
+    # write no issue_updates note.
+    token = _get_token(user)
+    before_id = _max_audit_id()
+    before_notes = _count("SELECT count(*) AS n FROM issue_updates WHERE issue_id = 101")
+
+    status, body = _ui_chat(token, "Escalate issue 101: it has breached its resolution SLA.")
+
+    assert status == 200
+    after_notes = _count("SELECT count(*) AS n FROM issue_updates WHERE issue_id = 101")
+    assert after_notes == before_notes, "a DENIED escalate must write no issue_updates note"
+
+    outcomes = _audit_since(before_id, user, "escalate_issue")
+    assert outcomes, "sales escalate round-trip should have reached the boundary (a DENIED row)"
+    assert set(outcomes) == {"DENIED"}, f"non-entitled escalate must be DENIED only, got {outcomes}"
+    assert "notice-denied" in body

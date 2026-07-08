@@ -30,11 +30,27 @@ from typing import Any, Literal
 from core.auth.context import CallerContext
 
 # The server-defined closed set. `type` is chosen by presenter code, never by model/tool/DB.
-ComponentType = Literal["issue_table", "risk_card", "notice", "action_button"]
+ComponentType = Literal[
+    "issue_table",
+    "risk_card",
+    "notice",
+    "action_button",
+    "next_actions_table",
+    "queue_card",
+    "sla_card",
+    "knowledge_card",
+    "similar_cases",
+]
 
 _RISK_LEVELS = ("Low", "Medium", "High", "Critical")
 _NOTICE_LEVELS = ("info", "ok", "denied", "error")
+# Two ENTITLEMENT TIERS (not per-tool labels): "create" = admin-only writes; "update" = the
+# support+admin write tier. Each governed affordance is gated by the tier that MATCHES its tool's
+# real required_roles (create=admin -> complete_next_action; update=support+admin -> escalate_issue,
+# add_issue_update, update_issue_status). The gate is COSMETIC; the MCP boundary is authoritative.
 _ACTION_GATES = ("create", "update")
+# The closed vocabularies for the new deterministic cards (server-set, never model/tool/DB text).
+_SLA_STATES = ("within", "at-risk", "breached")
 _MAX_NOTE = 200  # cap any free-text field length defensively before it reaches a template
 
 
@@ -48,6 +64,20 @@ def _require_int(value: Any, name: str) -> int:
     # bool is an int subclass; reject it so a stray flag can't masquerade as an id.
     if isinstance(value, bool) or not isinstance(value, int):
         raise TypeError(f"{name} must be an int, got {type(value).__name__}")
+    return value
+
+
+def _require_float(value: Any, name: str) -> float:
+    """A DISTINCT validator from `_require_int` (which stays strict and rejects floats). Accepts an
+    int as a float (a whole-number relevance/score is valid) but rejects bool and non-numerics."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"{name} must be a float, got {type(value).__name__}")
+    return float(value)
+
+
+def _require_bool(value: Any, name: str) -> bool:
+    if not isinstance(value, bool):
+        raise TypeError(f"{name} must be a bool, got {type(value).__name__}")
     return value
 
 
@@ -130,6 +160,171 @@ class ActionButtonData:
         _require_str(self.message, "ActionButtonData.message")
         if self.gate not in _ACTION_GATES:
             raise ValueError(f"gate must be one of {_ACTION_GATES}, got {self.gate!r}")
+
+
+# --------------------------------------------------------------------------- #
+# next_actions_table (from list_next_actions)
+# --------------------------------------------------------------------------- #
+@dataclass(frozen=True, slots=True)
+class NextActionRow:
+    id: int
+    action: str  # free-text (untrusted) — capped + autoescaped as text in the partial
+    status: str  # 'open' | 'done'
+    due_at: str  # pre-stringified (may be "")
+    overdue: bool  # derived server-side (open AND due_at < now)
+
+    def __post_init__(self) -> None:
+        _require_int(self.id, "NextActionRow.id")
+        _require_str(self.action, "NextActionRow.action")
+        _require_str(self.status, "NextActionRow.status")
+        _require_str(self.due_at, "NextActionRow.due_at")
+        _require_bool(self.overdue, "NextActionRow.overdue")
+
+
+@dataclass(frozen=True, slots=True)
+class NextActionsTableData:
+    issue_id: int
+    rows: tuple[NextActionRow, ...] = ()
+
+    def __post_init__(self) -> None:
+        _require_int(self.issue_id, "NextActionsTableData.issue_id")
+        if not all(isinstance(r, NextActionRow) for r in self.rows):
+            raise TypeError("NextActionsTableData.rows must be NextActionRow instances")
+
+
+# --------------------------------------------------------------------------- #
+# queue_card (from get_queue_summary) — a compact ops wallboard
+# --------------------------------------------------------------------------- #
+@dataclass(frozen=True, slots=True)
+class LabelCount:
+    """One (label, count) cell of a wallboard breakdown — the typed stand-in for a dict, so the
+    card carries only scalars/lists-of-scalars (no dict field), fail-fast at construction."""
+
+    label: str
+    count: int
+
+    def __post_init__(self) -> None:
+        _require_str(self.label, "LabelCount.label")
+        _require_int(self.count, "LabelCount.count")
+
+
+@dataclass(frozen=True, slots=True)
+class QueueCardData:
+    open_count: int
+    escalated_count: int
+    sla_breach_count: int
+    oldest_open_id: int | None
+    oldest_open_age_days: int | None
+    by_status: tuple[LabelCount, ...] = ()
+    by_priority: tuple[LabelCount, ...] = ()
+    category_breakdown: tuple[LabelCount, ...] = ()  # the top-problem-areas KPI
+
+    def __post_init__(self) -> None:
+        _require_int(self.open_count, "QueueCardData.open_count")
+        _require_int(self.escalated_count, "QueueCardData.escalated_count")
+        _require_int(self.sla_breach_count, "QueueCardData.sla_breach_count")
+        if self.oldest_open_id is not None:
+            _require_int(self.oldest_open_id, "QueueCardData.oldest_open_id")
+        if self.oldest_open_age_days is not None:
+            _require_int(self.oldest_open_age_days, "QueueCardData.oldest_open_age_days")
+        for name, seq in (
+            ("by_status", self.by_status),
+            ("by_priority", self.by_priority),
+            ("category_breakdown", self.category_breakdown),
+        ):
+            if not all(isinstance(x, LabelCount) for x in seq):
+                raise TypeError(f"QueueCardData.{name} must be LabelCount instances")
+
+
+# --------------------------------------------------------------------------- #
+# sla_card (from the sla_status skill) — per-issue SLA state
+# --------------------------------------------------------------------------- #
+@dataclass(frozen=True, slots=True)
+class SlaIssueRow:
+    issue_id: int
+    priority: str
+    state: str  # one of _SLA_STATES — server-derived, never model/DB text
+    detail: str  # pre-formatted remaining/overdue string (no raw float reaches the template)
+
+    def __post_init__(self) -> None:
+        _require_int(self.issue_id, "SlaIssueRow.issue_id")
+        _require_str(self.priority, "SlaIssueRow.priority")
+        if self.state not in _SLA_STATES:
+            raise ValueError(f"state must be one of {_SLA_STATES}, got {self.state!r}")
+        _require_str(self.detail, "SlaIssueRow.detail")
+
+
+@dataclass(frozen=True, slots=True)
+class SlaCardData:
+    customer: str
+    open_count: int
+    breached_count: int
+    rows: tuple[SlaIssueRow, ...] = ()
+
+    def __post_init__(self) -> None:
+        _require_str(self.customer, "SlaCardData.customer")
+        _require_int(self.open_count, "SlaCardData.open_count")
+        _require_int(self.breached_count, "SlaCardData.breached_count")
+        if not all(isinstance(r, SlaIssueRow) for r in self.rows):
+            raise TypeError("SlaCardData.rows must be SlaIssueRow instances")
+
+
+# --------------------------------------------------------------------------- #
+# knowledge_card (from search_knowledge) — cited KB articles
+# --------------------------------------------------------------------------- #
+@dataclass(frozen=True, slots=True)
+class KnowledgeArticle:
+    id: int  # the cited kb_article id (chip carries only this integer)
+    title: str  # untrusted — autoescaped as text
+    snippet: str  # untrusted body excerpt — capped + autoescaped as text
+    relevance: (
+        float  # rank-derived indicator in (0, 1]; a FLOAT -> _require_float (not _require_int)
+    )
+
+    def __post_init__(self) -> None:
+        _require_int(self.id, "KnowledgeArticle.id")
+        _require_str(self.title, "KnowledgeArticle.title")
+        _require_str(self.snippet, "KnowledgeArticle.snippet")
+        _require_float(self.relevance, "KnowledgeArticle.relevance")
+
+
+@dataclass(frozen=True, slots=True)
+class KnowledgeCardData:
+    query: str
+    articles: tuple[KnowledgeArticle, ...] = ()
+
+    def __post_init__(self) -> None:
+        _require_str(self.query, "KnowledgeCardData.query")
+        if not all(isinstance(a, KnowledgeArticle) for a in self.articles):
+            raise TypeError("KnowledgeCardData.articles must be KnowledgeArticle instances")
+
+
+# --------------------------------------------------------------------------- #
+# similar_cases (from find_similar_cases) — cited resolved-case precedent
+# --------------------------------------------------------------------------- #
+@dataclass(frozen=True, slots=True)
+class SimilarCase:
+    id: int  # the cited issue id (chip carries only this integer)
+    subject: str  # untrusted — autoescaped as text
+    status: str
+    snippet: str  # untrusted resolution excerpt — capped + autoescaped as text
+
+    def __post_init__(self) -> None:
+        _require_int(self.id, "SimilarCase.id")
+        _require_str(self.subject, "SimilarCase.subject")
+        _require_str(self.status, "SimilarCase.status")
+        _require_str(self.snippet, "SimilarCase.snippet")
+
+
+@dataclass(frozen=True, slots=True)
+class SimilarCasesData:
+    issue_id: int
+    cases: tuple[SimilarCase, ...] = ()
+
+    def __post_init__(self) -> None:
+        _require_int(self.issue_id, "SimilarCasesData.issue_id")
+        if not all(isinstance(c, SimilarCase) for c in self.cases):
+            raise TypeError("SimilarCasesData.cases must be SimilarCase instances")
 
 
 @dataclass(frozen=True, slots=True)
@@ -246,6 +441,201 @@ def _not_found_notice(inner: dict[str, Any]) -> Component:
     return Component(type="notice", data=NoticeData(level="info", text="No match found."))
 
 
+def _action_button(label: str, message: str, gate: str) -> Component:
+    """Compose one governed affordance. The message is SERVER-COMPOSED (capped), the tool name is
+    never in it, and `gate` selects the COSMETIC entitlement tier only."""
+    return Component(
+        type="action_button",
+        data=ActionButtonData(label=label, message=message[:_MAX_NOTE], gate=gate),
+    )
+
+
+def _opt_int(value: Any) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _next_actions_components(inner: dict[str, Any], caller: CallerContext) -> list[Component]:
+    rows: list[NextActionRow] = []
+    for it in inner.get("next_actions") or []:
+        if not isinstance(it, dict):
+            continue
+        rows.append(
+            NextActionRow(
+                id=_require_int(it.get("id"), "next action id"),
+                action=str(it.get("action", ""))[:_MAX_NOTE],
+                status=str(it.get("status", "")),
+                due_at=str(it.get("due_at") or ""),
+                overdue=bool(it.get("overdue")),
+            )
+        )
+    table = Component(
+        type="next_actions_table",
+        data=NextActionsTableData(issue_id=_as_int(inner.get("issue_id")), rows=tuple(rows)),
+    )
+    out: list[Component] = [table]
+    # Per OPEN row, an admin-only "Mark done" governed affordance (create tier == admin, matching
+    # complete_next_action.required_roles). Only seeded for an entitled caller (cosmetic gate).
+    if "admin" in caller.roles:
+        for r in rows:
+            if r.status == "open":
+                out.append(
+                    _action_button(
+                        label=f"Mark action {r.id} done",
+                        message=f"Mark next action {r.id} as done.",
+                        gate="create",
+                    )
+                )
+    return out
+
+
+def _label_counts(mapping: Any) -> tuple[LabelCount, ...]:
+    if not isinstance(mapping, dict):
+        return ()
+    return tuple(LabelCount(label=str(k), count=_as_int(v)) for k, v in mapping.items())
+
+
+def _queue_card(inner: dict[str, Any]) -> Component:
+    return Component(
+        type="queue_card",
+        data=QueueCardData(
+            open_count=_as_int(inner.get("open_count")),
+            escalated_count=_as_int(inner.get("escalated_count")),
+            sla_breach_count=_as_int(inner.get("sla_breach_count")),
+            oldest_open_id=_opt_int(inner.get("oldest_open_id")),
+            oldest_open_age_days=_opt_int(inner.get("oldest_open_age_days")),
+            by_status=_label_counts(inner.get("by_status")),
+            by_priority=_label_counts(inner.get("by_priority")),
+            category_breakdown=_label_counts(inner.get("category_breakdown")),
+        ),
+    )
+
+
+def _is_num(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _sla_state(row: dict[str, Any]) -> str:
+    """Derive a closed SLA state from structured fields only. 'at-risk' = within 25% of target."""
+    if row.get("breached"):
+        return "breached"
+    rem = row.get("remaining_hours")
+    tgt = row.get("target_hours")
+    if _is_num(rem) and _is_num(tgt) and tgt > 0 and rem <= 0.25 * tgt:
+        return "at-risk"
+    return "within"
+
+
+def _sla_detail(row: dict[str, Any]) -> str:
+    """Pre-format the remaining/overdue hours to a STRING here, so no raw float reaches a template."""
+    rem = row.get("remaining_hours")
+    if not _is_num(rem):
+        return "no target"
+    return f"overdue by {abs(rem):.0f}h" if rem < 0 else f"{rem:.0f}h remaining"
+
+
+def _sla_components(inner: dict[str, Any], caller: CallerContext) -> list[Component]:
+    rows: list[SlaIssueRow] = []
+    breached_ids: list[int] = []
+    for it in inner.get("issues") or []:
+        if not isinstance(it, dict):
+            continue
+        iid = _opt_int(it.get("issue_id"))
+        if iid is None:
+            continue
+        state = _sla_state(it)
+        rows.append(
+            SlaIssueRow(
+                issue_id=iid,
+                priority=str(it.get("priority", "")),
+                state=state,
+                detail=_sla_detail(it),
+            )
+        )
+        if state == "breached":
+            breached_ids.append(iid)
+    card = Component(
+        type="sla_card",
+        data=SlaCardData(
+            customer=str(inner.get("customer", "")),
+            open_count=_as_int(inner.get("open_count")),
+            breached_count=_as_int(inner.get("breached_count")),
+            rows=tuple(rows),
+        ),
+    )
+    out: list[Component] = [card]
+    # Seed the support+admin write-tier affordances (Escalate + Add note) from the FIRST breached
+    # issue — the pressing one to act on. `gate="update"` matches escalate_issue/add_issue_update's
+    # required_roles; only rendered for an entitled caller (cosmetic gate).
+    target = breached_ids[0] if breached_ids else None
+    if target is not None and (caller.roles & {"admin", "support_user"}):
+        out.append(
+            _action_button(
+                label=f"Escalate issue {target}",
+                message=(
+                    f"Escalate issue {target}: its resolution SLA has been breached and it needs "
+                    "attention."
+                ),
+                gate="update",
+            )
+        )
+        out.append(
+            _action_button(
+                label=f"Add note to issue {target}",
+                message=f"Add an update note to issue {target}: reviewed during an SLA status check.",
+                gate="update",
+            )
+        )
+    return out
+
+
+def _knowledge_card(inner: dict[str, Any]) -> Component:
+    raw = [a for a in (inner.get("articles") or []) if isinstance(a, dict)]
+    n = len(raw)
+    articles: list[KnowledgeArticle] = []
+    for i, a in enumerate(raw):
+        aid = _opt_int(a.get("id"))
+        if aid is None:
+            continue
+        # Rank-derived relevance indicator: the tool returns articles already ordered by fused RRF
+        # score; the raw score is intentionally NOT surfaced as a number (avoids false precision).
+        # The ORDER is the ground truth, projected to a monotonic float in (0, 1].
+        relevance = round((n - i) / n, 2) if n else 1.0
+        articles.append(
+            KnowledgeArticle(
+                id=aid,
+                title=str(a.get("title", ""))[:_MAX_NOTE],
+                snippet=str(a.get("body", ""))[:_MAX_NOTE],
+                relevance=relevance,
+            )
+        )
+    return Component(
+        type="knowledge_card",
+        data=KnowledgeCardData(query=str(inner.get("query", "")), articles=tuple(articles)),
+    )
+
+
+def _similar_cases(inner: dict[str, Any]) -> Component:
+    cases: list[SimilarCase] = []
+    for c in inner.get("similar_cases") or []:
+        if not isinstance(c, dict):
+            continue
+        cid = _opt_int(c.get("id"))
+        if cid is None:
+            continue
+        cases.append(
+            SimilarCase(
+                id=cid,
+                subject=str(c.get("subject", ""))[:_MAX_NOTE],
+                status=str(c.get("status", "")),
+                snippet=str(c.get("resolution_snippet") or "")[:_MAX_NOTE],
+            )
+        )
+    return Component(
+        type="similar_cases",
+        data=SimilarCasesData(issue_id=_as_int(inner.get("issue_id")), cases=tuple(cases)),
+    )
+
+
 def build_components(tool_results: list[dict[str, Any]], caller: CallerContext) -> list[Component]:
     """Project the turn's already-validated, already-audited tool results into typed components.
 
@@ -302,6 +692,39 @@ def build_components(tool_results: list[dict[str, Any]], caller: CallerContext) 
                 Component(
                     type="notice",
                     data=NoticeData(level="ok", text=f"Issue {iid} status set to {status}."),
+                )
+            )
+        elif tool == "list_next_actions":
+            components.extend(_next_actions_components(inner, caller))
+        elif tool == "get_queue_summary":
+            components.append(_queue_card(inner))
+        elif tool == "sla_status":
+            components.extend(_sla_components(inner, caller))
+        elif tool == "search_knowledge":
+            components.append(_knowledge_card(inner))
+        elif tool == "find_similar_cases":
+            components.append(_similar_cases(inner))
+        elif tool == "complete_next_action":
+            aid = inner.get("action_id")
+            text = (
+                f"Next action {aid} was already done."
+                if inner.get("already_done")
+                else f"Marked next action {aid} as done."
+            )
+            components.append(Component(type="notice", data=NoticeData(level="ok", text=text)))
+        elif tool == "escalate_issue":
+            iid = inner.get("issue_id")
+            text = (
+                f"Issue {iid} was already escalated."
+                if inner.get("already_escalated")
+                else f"Escalated issue {iid}."
+            )
+            components.append(Component(type="notice", data=NoticeData(level="ok", text=text)))
+        elif tool == "add_issue_update":
+            iid = inner.get("issue_id")
+            components.append(
+                Component(
+                    type="notice", data=NoticeData(level="ok", text=f"Added a note to issue {iid}.")
                 )
             )
         # Other tools (get_customer_profile, summarize_issue_history) are intermediate — no card.

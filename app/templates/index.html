@@ -121,6 +121,32 @@
     .notice-denied, .notice-error { border-left-color: var(--denied); color: var(--denied); }
     .canned-action { font-size: .8rem; margin-top: .2rem; }
 
+    /* next_actions_table + sla_card reuse .issue-table table styling + the pill system */
+    .next-actions table, .sla-card table { border-collapse: collapse; width: 100%; font-size: .82rem; }
+    .next-actions th, .next-actions td, .sla-card th, .sla-card td { text-align: left; padding: .28rem .4rem; border-bottom: 1px solid var(--border); }
+    .next-actions th, .sla-card th { font-size: .68rem; text-transform: uppercase; letter-spacing: .02em; color: var(--muted); }
+    .pill-overdue { color: var(--denied); background: var(--denied-bg); }
+    .sla-within { color: var(--allowed); background: var(--allowed-bg); }
+    .sla-at-risk { color: var(--warn); background: var(--warn-bg); }
+    .sla-breached { color: var(--denied); background: var(--denied-bg); }
+
+    /* queue_card — compact ops wallboard */
+    .queue-kpis { display: flex; flex-wrap: wrap; gap: .5rem; font-size: .82rem; }
+    .queue-kpis .kpi { padding: .1rem .5rem; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); }
+    .queue-kpis .kpi-breach strong { color: var(--denied); }
+    .queue-breakdowns { margin-top: .5rem; display: flex; flex-direction: column; gap: .4rem; }
+    .breakdown .bd-label { font-size: .68rem; text-transform: uppercase; letter-spacing: .02em; color: var(--muted); margin-bottom: .2rem; }
+    .cat-chip { display: inline-flex; font-size: .72rem; padding: .04rem .45rem; border-radius: .3rem; background: var(--surface-2); border: 1px solid var(--border); }
+
+    /* knowledge_card + similar_cases — cited lists */
+    .kb-list, .case-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
+    .kb-item, .case-item { border: 1px solid var(--border); border-radius: var(--radius); padding: .4rem .55rem; background: var(--surface-2); }
+    .kb-head, .case-head { display: flex; align-items: baseline; gap: .4rem; flex-wrap: wrap; }
+    .kb-title, .case-subject { font-weight: 600; font-size: .85rem; }
+    .kb-snippet, .case-snippet { font-size: .8rem; color: var(--muted); margin-top: .25rem; overflow-wrap: anywhere; }
+    .rel-bar { height: .3rem; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; margin-top: .3rem; overflow: hidden; }
+    .rel-fill { display: block; height: 100%; background: var(--accent); }
+
     /* login card */
     .card { max-width: 420px; margin: 3rem auto; border: 1px solid var(--border); border-radius: .6rem;
       padding: 1.5rem; box-shadow: var(--shadow); background: var(--surface); }

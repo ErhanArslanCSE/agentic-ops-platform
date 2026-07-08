@@ -1,0 +1,28 @@
+{# sla_card — per-issue SLA state from the deterministic sla_status Skill (SlaCardData). state is a
+   server-derived closed value (within / at-risk / breached); detail is a pre-formatted string (no
+   raw float reaches the template). Rendered as TEXT under autoescape. No |safe. #}
+<div class="component sla-card">
+  <div class="c-title">SLA status · {{ c.data.customer }}</div>
+  <div class="risk-head">
+    <span class="risk-facts">{{ c.data.open_count }} open · {{ c.data.breached_count }} breaching</span>
+  </div>
+  {% if c.data.rows %}
+    <table>
+      <thead>
+        <tr><th>Issue</th><th>Priority</th><th>SLA</th><th>Detail</th></tr>
+      </thead>
+      <tbody>
+        {% for row in c.data.rows %}
+          <tr>
+            <td><code class="chip">issue#{{ row.issue_id }}</code></td>
+            <td><span class="pill pill-{{ row.priority }}">{{ row.priority }}</span></td>
+            <td><span class="pill sla-{{ row.state }}">{{ row.state }}</span></td>
+            <td>{{ row.detail }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <div class="grounded">No open issues; no SLA exposure.</div>
+  {% endif %}
+</div>

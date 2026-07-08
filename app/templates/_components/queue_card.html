@@ -1,0 +1,34 @@
+{# queue_card — a compact ops wallboard from QueueCardData. All fields are structured counts /
+   DB-resolved ids, rendered as TEXT under autoescape. No |safe. LabelCount labels come from the
+   DB (status / priority / category enums) and are escaped like any other untrusted string. #}
+<div class="component queue-card">
+  <div class="c-title">Operations queue</div>
+  <div class="queue-kpis">
+    <span class="kpi"><strong>{{ c.data.open_count }}</strong> open</span>
+    <span class="kpi"><strong>{{ c.data.escalated_count }}</strong> escalated</span>
+    <span class="kpi kpi-breach"><strong>{{ c.data.sla_breach_count }}</strong> SLA breaches</span>
+    {% if c.data.oldest_open_id is not none %}
+      <span class="kpi">oldest <code>issue#{{ c.data.oldest_open_id }}</code>{% if c.data.oldest_open_age_days is not none %} · {{ c.data.oldest_open_age_days }}d{% endif %}</span>
+    {% endif %}
+  </div>
+  <div class="queue-breakdowns">
+    {% if c.data.by_priority %}
+      <div class="breakdown">
+        <div class="bd-label">By priority</div>
+        {% for lc in c.data.by_priority %}<span class="pill pill-{{ lc.label }}">{{ lc.label }} {{ lc.count }}</span> {% endfor %}
+      </div>
+    {% endif %}
+    {% if c.data.by_status %}
+      <div class="breakdown">
+        <div class="bd-label">By status</div>
+        {% for lc in c.data.by_status %}<span class="pill pill-{{ lc.label }}">{{ lc.label }} {{ lc.count }}</span> {% endfor %}
+      </div>
+    {% endif %}
+    {% if c.data.category_breakdown %}
+      <div class="breakdown">
+        <div class="bd-label">Top problem areas</div>
+        {% for lc in c.data.category_breakdown %}<span class="cat-chip">{{ lc.label }} · {{ lc.count }}</span> {% endfor %}
+      </div>
+    {% endif %}
+  </div>
+</div>

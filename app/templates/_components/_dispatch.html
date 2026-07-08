@@ -6,6 +6,11 @@
   "issue_table": "_components/issue_table.html",
   "risk_card": "_components/risk_card.html",
   "notice": "_components/notice.html",
-  "action_button": "_components/action_button.html"
+  "action_button": "_components/action_button.html",
+  "next_actions_table": "_components/next_actions_table.html",
+  "queue_card": "_components/queue_card.html",
+  "sla_card": "_components/sla_card.html",
+  "knowledge_card": "_components/knowledge_card.html",
+  "similar_cases": "_components/similar_cases.html"
 } %}
 {% if c.type in MAP %}{% include MAP[c.type] %}{% else %}<div class="component notice">Unsupported component.</div>{% endif %}

@@ -1,0 +1,23 @@
+{# knowledge_card — cited KB articles from search_knowledge (KnowledgeCardData). The title + snippet
+   are UNTRUSTED (capped, autoescaped as TEXT — an injected <script> renders inert). The cited-id
+   chip carries ONLY the integer id (kb_article#N). relevance is a rank-derived float, rendered as a
+   width and a percentage number (never markup). No |safe. #}
+<div class="component knowledge-card">
+  <div class="c-title">Knowledge base</div>
+  {% if c.data.articles %}
+    <ul class="kb-list">
+      {% for a in c.data.articles %}
+        <li class="kb-item">
+          <div class="kb-head">
+            <code class="chip">kb_article#{{ a.id }}</code>
+            <span class="kb-title">{{ a.title }}</span>
+          </div>
+          <div class="kb-snippet">{{ a.snippet }}</div>
+          <div class="rel-bar" title="relevance"><span class="rel-fill" style="width: {{ (a.relevance * 100)|round|int }}%"></span></div>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <div class="grounded">No relevant knowledge-base articles were found.</div>
+  {% endif %}
+</div>

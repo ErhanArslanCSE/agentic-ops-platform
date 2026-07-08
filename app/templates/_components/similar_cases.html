@@ -1,0 +1,22 @@
+{# similar_cases — cited resolved-case precedent from find_similar_cases (SimilarCasesData). The
+   subject + resolution snippet are UNTRUSTED (capped, autoescaped as TEXT — an injected <script>
+   renders inert). The cited-id chip carries ONLY the integer issue id (issue#N). No |safe. #}
+<div class="component similar-cases">
+  <div class="c-title">Similar resolved cases · issue {{ c.data.issue_id }}</div>
+  {% if c.data.cases %}
+    <ul class="case-list">
+      {% for case in c.data.cases %}
+        <li class="case-item">
+          <div class="case-head">
+            <code class="chip">issue#{{ case.id }}</code>
+            <span class="pill pill-{{ case.status }}">{{ case.status }}</span>
+            <span class="case-subject">{{ case.subject }}</span>
+          </div>
+          {% if case.snippet %}<div class="case-snippet">{{ case.snippet }}</div>{% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <div class="grounded">No similar resolved cases were found.</div>
+  {% endif %}
+</div>
