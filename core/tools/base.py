@@ -28,6 +28,8 @@ def merge_row_ids(acc: dict[str, list[int]], new: dict[str, list[int]] | None) -
     agent loop and a Skill build `grounded_row_ids` identically — a direct skill invocation
     grounds the same as an agent-mediated one (see `core.skills.base`). Mutates `acc` in place."""
     for table, ids in (new or {}).items():
+        if not ids:
+            continue  # a zero-row read grounds nothing — don't fabricate an empty-table key
         bucket = acc.setdefault(table, [])
         for row_id in ids:
             if row_id not in bucket:

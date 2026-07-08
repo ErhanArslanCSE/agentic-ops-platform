@@ -48,3 +48,13 @@ def test_merge_row_ids_unions_without_duplicates():
     merge_row_ids(acc, {"issues": [102, 103], "customers": [1]})
     merge_row_ids(acc, None)
     assert acc == {"issues": [101, 102, 103], "customers": [1]}
+
+
+def test_merge_row_ids_skips_empty_id_lists():
+    """A zero-row read grounds nothing: an empty id list must NOT create an (empty) table key,
+    so `bool(grounded_row_ids)` stays False and a no-rows answer is not marked grounded."""
+    acc: dict[str, list[int]] = {}
+    merge_row_ids(acc, {"issues": []})
+    assert acc == {}
+    merge_row_ids(acc, {"issues": [101], "customers": []})
+    assert acc == {"issues": [101]}

@@ -143,9 +143,9 @@ async def run_turn(
 
     def soft(answer: str, reason: str) -> AgentResult:
         _audit_loop_error(caller, reason)
-        return AgentResult(
-            answer=answer, grounded_row_ids=grounded, tool_trace=trace, soft_error=True
-        )
+        # A soft-error answer is a canned failure message, not built from tool output — it must
+        # not carry grounding row-ids it never used (they would render under "unavailable").
+        return AgentResult(answer=answer, grounded_row_ids={}, tool_trace=trace, soft_error=True)
 
     # A FRESH MCP client/session per turn, carrying the caller's current bearer — so token
     # expiry/revocation is honoured (the boundary re-validates every call). Every awaited call

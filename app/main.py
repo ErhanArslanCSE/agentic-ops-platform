@@ -141,8 +141,14 @@ async def chat(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "body must be JSON")
     if not isinstance(body, dict):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "body must be a JSON object")
-    message = (body.get("message") or "").strip()
-    session_id = (body.get("session_id") or "").strip() or secrets.token_hex(8)
+    message_raw = body.get("message")
+    session_raw = body.get("session_id")
+    if not isinstance(message_raw, (str, type(None))) or not isinstance(
+        session_raw, (str, type(None))
+    ):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "message and session_id must be strings")
+    message = (message_raw or "").strip()
+    session_id = (session_raw or "").strip() or secrets.token_hex(8)
     if not message:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "message is required")
     try:
