@@ -83,16 +83,27 @@ class IssueTableData:
 
 @dataclass(frozen=True, slots=True)
 class RiskCardData:
+    """A glanceable escalation ACCENT: a risk badge + a compact structured facts strip + real gaps.
+    Deliberately carries NO prose summary/recommendation — the chat answer already narrates those,
+    so the card complements the answer (a scannable status + the governed action button) instead of
+    duplicating it. All fields are structured (counts / DB-resolved name), never free-text."""
+
+    customer: str
     risk_level: str  # one of _RISK_LEVELS
-    summary: str
-    recommended_action: str
+    open_count: int
+    urgent_count: int
+    high_count: int
+    oldest_age_days: int
     missing_info: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.risk_level not in _RISK_LEVELS:
             raise ValueError(f"risk_level must be one of {_RISK_LEVELS}, got {self.risk_level!r}")
-        _require_str(self.summary, "RiskCardData.summary")
-        _require_str(self.recommended_action, "RiskCardData.recommended_action")
+        _require_str(self.customer, "RiskCardData.customer")
+        _require_int(self.open_count, "RiskCardData.open_count")
+        _require_int(self.urgent_count, "RiskCardData.urgent_count")
+        _require_int(self.high_count, "RiskCardData.high_count")
+        _require_int(self.oldest_age_days, "RiskCardData.oldest_age_days")
         if not all(isinstance(m, str) for m in self.missing_info):
             raise TypeError("RiskCardData.missing_info must be a list of str")
 
@@ -161,6 +172,12 @@ def _issue_table(inner: dict[str, Any]) -> Component:
     return Component(type="issue_table", data=IssueTableData(customer=customer, issues=tuple(rows)))
 
 
+def _as_int(value: Any) -> int:
+    """Coerce a structured count to int, defaulting to 0 — keeps a malformed payload from breaking
+    the whole turn's UI (bool rejected so a stray flag can't masquerade as a count)."""
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
 def _risk_components(
     inner: dict[str, Any], envelope: dict[str, Any], caller: CallerContext
 ) -> list[Component]:
@@ -169,12 +186,17 @@ def _risk_components(
         return [
             Component(type="notice", data=NoticeData(level="info", text="No summary available."))
         ]
+    # A glanceable accent from structured facts only — no prose summary/recommendation (the chat
+    # answer already narrates those; the card complements it instead of duplicating it).
     card = Component(
         type="risk_card",
         data=RiskCardData(
+            customer=str(inner.get("customer", "")),
             risk_level=risk,
-            summary=str(inner.get("executive_summary", "")),
-            recommended_action=str(inner.get("recommended_next_action", "")),
+            open_count=_as_int(inner.get("open_count")),
+            urgent_count=_as_int(inner.get("urgent_count")),
+            high_count=_as_int(inner.get("high_count")),
+            oldest_age_days=_as_int(inner.get("oldest_age_days")),
             missing_info=tuple(str(m) for m in (inner.get("missing_info") or [])),
         ),
     )

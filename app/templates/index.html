@@ -112,8 +112,9 @@
     .risk-Low { color: var(--allowed); background: var(--allowed-bg); }
     .risk-Medium { color: var(--warn); background: var(--warn-bg); }
     .risk-High, .risk-Critical { color: var(--denied); background: var(--denied-bg); }
-    .risk-card .rec { margin: .45rem 0 .2rem; }
-    .risk-card ul.missing { margin: .2rem 0 0; padding-left: 1.1rem; color: var(--muted); font-size: .82rem; }
+    .risk-card .risk-head { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; }
+    .risk-card .risk-facts { font-size: .8rem; color: var(--muted); }
+    .risk-card ul.missing { margin: .4rem 0 0; padding-left: 1.1rem; color: var(--muted); font-size: .82rem; }
     .notice { border-left: 3px solid var(--border); font-size: .85rem; }
     .notice-ok { border-left-color: var(--allowed); }
     .notice-info { border-left-color: var(--accent); }

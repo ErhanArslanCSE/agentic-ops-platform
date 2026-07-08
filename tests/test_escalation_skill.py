@@ -110,6 +110,11 @@ def test_output_shape_and_risk_level_is_one_of_four():
         "risk_level",
         "recommended_next_action",
         "missing_info",
+        "customer",
+        "open_count",
+        "urgent_count",
+        "high_count",
+        "oldest_age_days",
         "grounded_row_ids",
     }
     assert data["risk_level"] in RISK_LEVELS

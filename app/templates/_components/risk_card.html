@@ -1,10 +1,14 @@
-{# risk_card — RiskCardData from the deterministic Escalation Summary Skill. All fields are
-   structured (no DB free-text), rendered as TEXT under autoescape. No |safe. #}
+{# risk_card — a glanceable escalation ACCENT from the deterministic Escalation Summary Skill:
+   a risk badge + a compact structured facts strip + real gaps. It deliberately does NOT restate
+   the prose summary/recommendation (the chat answer already narrates those) — the card complements
+   the answer with a scannable status; the governed action button renders as a separate component.
+   All fields are structured (counts / DB-resolved name), rendered as TEXT under autoescape. No |safe. #}
 <div class="component risk-card">
-  <div class="c-title">Escalation summary</div>
-  <span class="risk-banner risk-{{ c.data.risk_level }}">⚠ Risk: {{ c.data.risk_level }}</span>
-  <div class="rec">{{ c.data.summary }}</div>
-  <div class="rec"><strong>Recommended:</strong> {{ c.data.recommended_action }}</div>
+  <div class="c-title">Escalation · {{ c.data.customer }}</div>
+  <div class="risk-head">
+    <span class="risk-banner risk-{{ c.data.risk_level }}">⚠ Risk: {{ c.data.risk_level }}</span>
+    <span class="risk-facts">{{ c.data.open_count }} open · {{ c.data.urgent_count }} urgent · {{ c.data.high_count }} high · oldest {{ c.data.oldest_age_days }}d</span>
+  </div>
   {% if c.data.missing_info %}
     <ul class="missing">
       {% for m in c.data.missing_info %}<li>{{ m }}</li>{% endfor %}

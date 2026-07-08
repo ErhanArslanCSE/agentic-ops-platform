@@ -69,7 +69,13 @@ def test_risk_card_partial_escapes_script():
     c = Component(
         type="risk_card",
         data=RiskCardData(
-            risk_level="High", summary=_XSS, recommended_action=_XSS, missing_info=(_XSS,)
+            customer=_XSS,
+            risk_level="High",
+            open_count=2,
+            urgent_count=1,
+            high_count=1,
+            oldest_age_days=89,
+            missing_info=(_XSS,),
         ),
     )
     html = _render("_components/risk_card.html", c=c)
@@ -124,7 +130,14 @@ def test_issue_row_rejects_non_int_id():
 
 def test_risk_card_rejects_unknown_level():
     with pytest.raises(ValueError):
-        RiskCardData(risk_level="Catastrophic", summary="s", recommended_action="a")
+        RiskCardData(
+            customer="Globex",
+            risk_level="Catastrophic",
+            open_count=1,
+            urgent_count=0,
+            high_count=1,
+            oldest_age_days=5,
+        )
 
 
 def test_notice_rejects_unknown_level():
@@ -290,6 +303,11 @@ def test_escalation_projects_risk_card_and_admin_action():
             "risk_level": "High",
             "recommended_next_action": "do x",
             "missing_info": [],
+            "customer": "Globex",
+            "open_count": 2,
+            "urgent_count": 1,
+            "high_count": 1,
+            "oldest_age_days": 89,
             "grounded_row_ids": {"issues": [101]},
         },
         "row_ids": {"issues": [101]},

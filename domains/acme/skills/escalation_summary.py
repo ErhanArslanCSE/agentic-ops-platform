@@ -141,17 +141,19 @@ def escalation_summary(
 
     # ---- executive summary (templated from structured fields only; DB-resolved name) ----
     if open_count == 0:
+        oldest_age_days = 0
         summary = f"{resolved_name} has no open issues; escalation risk is Low."
     else:
         top = sorted(
             open_issues, key=lambda i: _age_days(i.get("opened_at"), now) or 0, reverse=True
         )[0]
+        oldest_age_days = int(_age_days(top.get("opened_at"), now) or 0)
         # Deliberately NO free-text fields (no issue subject/note) — id, priority, age, counts
         # only — so the entire output is provably free of DB free-text (injection-immune).
         summary = (
             f"{resolved_name} has {open_count} open issue(s) "
             f"({len(urgent)} urgent, {len(high)} high). The most aged is issue {top['id']} "
-            f"(priority {top['priority']}), open ~{int(_age_days(top.get('opened_at'), now) or 0)} days. "
+            f"(priority {top['priority']}), open ~{oldest_age_days} days. "
             f"Escalation risk: {risk}."
         )
 
@@ -161,6 +163,14 @@ def escalation_summary(
             "risk_level": risk,
             "recommended_next_action": _NEXT_ACTION[risk],
             "missing_info": missing,
+            # Structured, glanceable facts (counts / DB-resolved name / oldest age) — surfaced so
+            # the UI can render a compact accent card WITHOUT restating the prose summary. Still
+            # injection-immune: numbers + the resolved customer name only, never a note/subject.
+            "customer": resolved_name,
+            "open_count": open_count,
+            "urgent_count": len(urgent),
+            "high_count": len(high),
+            "oldest_age_days": oldest_age_days,
             # Surfaced under the documented name too; also carried on the envelope row_ids
             # (which is what the audit row's grounded_row_ids is built from).
             "grounded_row_ids": grounded,
