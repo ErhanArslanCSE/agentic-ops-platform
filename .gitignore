@@ -48,3 +48,4 @@ Thumbs.db
 # ---- Local tooling / data ----
 *.log
 .phoenix/
+uat/last_run.json

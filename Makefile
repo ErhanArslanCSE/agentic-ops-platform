@@ -4,7 +4,7 @@
 .DEFAULT_GOAL := help
 COMPOSE := docker compose
 
-.PHONY: help up down reset logs ps seed embed validate-seed verify test eval seam lock token inspect-token audit-immutable rbac-check verify-audit-chain
+.PHONY: help up down reset logs ps seed embed validate-seed verify test uat eval seam lock token inspect-token audit-immutable rbac-check verify-audit-chain
 
 help: ## List targets
 	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | sort | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -68,6 +68,16 @@ test: ## Run integration tests against the live stack (host-reachable acme_app U
 	# collides with a local Postgres on 5432); this default matches. Set APP_DATABASE_URL if you remap it.
 	APP_DATABASE_URL="$${APP_DATABASE_URL:-postgresql://acme_app:acme_app-dev-throwaway@localhost:15432/acme}" \
 		uv run --frozen pytest -m integration -q
+
+uat: ## Deterministic end-to-end UAT (~120 scenarios, 3 roles x every capability) over the live stack
+	# Reviewer acceptance run. Needs the stack up + a PRISTINE seed (`make reset`) + embeddings
+	# (`make embed`) + a working cloud key for the /ui/chat round-trips. Drives the MCP boundary
+	# (bearer/role) and POST /ui/chat (cookie); asserts RBAC + audit rows + data + grounding +
+	# component + injection-safety. Prints a pass/fail + coverage report (uat/last_run.json).
+	APP_DATABASE_URL="$${APP_DATABASE_URL:-postgresql://acme_app:acme_app-dev-throwaway@localhost:15432/acme}" \
+	KC_URL="$${KC_URL:-http://localhost:18080}" MCP_URL="$${MCP_URL:-http://localhost:18001/mcp}" \
+	APP_URL="$${APP_URL:-http://localhost:18000}" \
+		uv run --frozen pytest uat -m uat -p no:cacheprovider -v
 
 demo: ## Headline demo: the RBAC contrast (sales DENIED vs admin ALLOWED) proven against the audit table
 	@echo "== Same 'create a next action' request, two roles — enforced server-side, LLM-free =="

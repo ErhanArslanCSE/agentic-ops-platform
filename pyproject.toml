@@ -49,9 +49,14 @@ dev = [
 # project, so the isolated pre-commit unit-test hook (which only has pytest + test deps,
 # not the project) can still `import core`.
 pythonpath = ["."]
+# Bare `pytest` collects only the gate suites (tests/ + eval/). The stack-dependent end-to-end UAT
+# lives in uat/ and runs explicitly via `make uat` (pytest uat -m uat), so its ~126 live-stack
+# scenarios never leak into a default collection / a unit or integration gate.
+testpaths = ["tests", "eval"]
 markers = [
     "unit: fast, no external services (gates commits)",
     "integration: needs the live stack (auth/RBAC/MCP/audit + eval gates); run via `make test`",
+    "uat: end-to-end acceptance over the live stack via the MCP boundary + /ui/chat; run via `make uat`",
 ]
 
 [tool.black]
