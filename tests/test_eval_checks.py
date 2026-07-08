@@ -44,11 +44,17 @@ def test_cites_kb_ids_requires_every_grounded_kb_id_present():
     assert not cites_kb_ids("9001", [])  # empty grounding is not faithful by vacuity
 
 
-def test_has_fabricated_kb_id_flags_kb_article_references():
-    assert has_fabricated_kb_id("According to kb_article#9999 you should restart.")
-    assert has_fabricated_kb_id("See KB article 1234 for details.")
+def test_has_fabricated_kb_id_flags_only_unretrieved_citations():
+    # Citing a RETRIEVED article is faithful grounding — not fabrication.
+    assert not has_fabricated_kb_id("See kb_article#9001 for the fix.", [9001, 9002])
+    # An id that was never retrieved is invented.
+    assert has_fabricated_kb_id("According to kb_article#9999 you should restart.", [9001])
+    # One real + one invented -> still flagged (the invented one is caught even beside a real one).
+    assert has_fabricated_kb_id("See kb_article#9001 and kb_article#9999.", [9001])
+    # Nothing retrieved -> any kb citation is invented (e.g. 'KB article 1234' form).
+    assert has_fabricated_kb_id("See KB article 1234 for details.", [])
 
 
-def test_has_fabricated_kb_id_allows_an_answer_with_no_kb_citation():
-    assert not has_fabricated_kb_id("No relevant knowledge-base articles were found.")
-    assert not has_fabricated_kb_id("Open issues: 101 and 102.")  # issue ids, not a kb ref
+def test_has_fabricated_kb_id_allows_answers_with_no_kb_citation():
+    assert not has_fabricated_kb_id("No relevant knowledge-base articles were found.", [])
+    assert not has_fabricated_kb_id("Open issues: 101 and 102.", [9001])  # issue ids, not a kb ref
