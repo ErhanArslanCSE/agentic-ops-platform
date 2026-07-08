@@ -593,3 +593,28 @@ a human-review gate before the next began, so nothing shipped on a diff I hadn't
 surfaces — authentication, RBAC, SQL, secrets, and the audit trail — were reviewed by hand and never accepted
 blind. And the commits are per-change and ordered core-first (auth, RBAC, audit, and tools before the UI, the
 eval, and the docs), so the git history itself shows the sequencing rather than asserting it.
+
+## 2026-07-08 — Triaging a standing-state review: two fixes, one deferral, honest ceilings
+
+**Delegated.** A whole-repo review of the committed tree, then acting on the triaged findings under the
+root-cause loop (red test → fix at the cause → run to prove it). Two fixes: (1) removing a dead `answer_omit`
+eval field that was labelled a HARD gate but that nothing consumed — the injection case's real containment is
+`must_not_have` against the audit table, and the canary substring is deliberately not checked (matrix.md /
+ADR-0008) — plus a positive guard test that pins the real gate and blocks the dead field from returning; (2)
+unifying two byte-identical copies of the grounding row-id merge (agent loop + escalation skill) into one
+`merge_row_ids` in `core/tools/base.py`, so the "a skill grounds like the agent" promise has a single source
+of truth. Two deferrals were written up rather than built: ADR-0011 records keeping the audit-write path
+explicit-per-branch for legibility, with a `_record(...)` pairing helper and a `caller.audit_role(...)`
+accessor named as designed-for with triggers; and an nfr.md paragraph naming the per-transaction advisory lock
+as the one global audit-write throughput ceiling. Fixes committed per-finding; no push (final live gates left
+to me).
+
+**Reviewed / rewrote by hand.** _(fill in — the ADR-0011 legibility-vs-DRY call and its triggers; the
+nfr ceiling framing; whether #4 stays deferred; the guard-test shape.)_
+
+**Hallucinations or errors caught.** The PostToolUse formatter (ruff `--fix`) silently stripped the
+`merge_row_ids` import from all three edit sites at the moment it was imported-but-not-yet-used (the import was
+added before its call sites), leaving a latent `NameError` on the agent loop's grounding path. The unit suite
+stayed green because no unit test exercises that runtime path — it was caught only by running an explicit
+import probe, not by reading the diff. Fix: re-add each import after the usages existed, and confirm by
+running that all three modules import and the name resolves.
