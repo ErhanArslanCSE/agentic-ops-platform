@@ -144,6 +144,27 @@ provisioned" note, since a self-hosted endpoint is not stood up in this build.
   high range chosen so the stack never collides with services on the standard ports). If you change the
   published port, point it there: `APP_DATABASE_URL=postgresql://acme_app:acme_app-dev-throwaway@localhost:<port>/acme make test`.
 
+## Observability & how to inspect
+
+Everything is **self-hosted** — there is no external SaaS dashboard to log into. Each component ships as a
+container in the compose stack, and every capability can be inspected from the running system:
+
+| What | Where | How |
+|---|---|---|
+| **RBAC decisions + audit trail** | Postgres `audit_log` | `make rbac-check` (the 15/15 LLM-free matrix, prints the rows) or `make demo` (sales-DENIED vs admin-ALLOWED, side by side) |
+| **Audit immutability + tamper-evidence** | Postgres privileges + hash-chain | `make audit-immutable` (UPDATE/DELETE → permission denied) and `make verify-audit-chain` (chain intact, or localises a break) |
+| **What went to / came back from the model** | Arize Phoenix UI | open `http://localhost:16006` → a trace → the LLM span shows the input messages + the completion + token usage — **with secrets/PII redacted before export** (open a tool span to see `[REDACTED_EMAIL]`) |
+| **Per-call token usage (in / out / total)** | the app's trace panel + Phoenix spans | shown inline under each answer; also on the `llm.chat` span |
+| **Per-call USD cost** | the LiteLLM gateway | the `x-litellm-response-cost` response header, the gateway logs, or the LiteLLM UI at `http://localhost:14000/ui` — cost is computed at the gateway, not re-derived in the app |
+| **Auth: realm, 3 roles, 3 users** | Keycloak admin console | `http://localhost:18080` (admin / dev password), or `make token` + `scripts/inspect-token.py` to decode a real token |
+| **Session memory** | Redis | `docker compose exec redis redis-cli KEYS 'session:*'` |
+| **Grounding / faithfulness** | the app trace + the committed eval | grounded row-ids render under each answer; `eval/results/matrix.md` reports the Cited / No-fabrication / Tool-selection rates |
+| **Structured logs (tool, latency, outcome)** | app/MCP stdout | `docker compose logs -f mcp app` |
+
+For a live walkthrough, the UI header can show one-click links to the Phoenix / Keycloak / LiteLLM consoles —
+set `OPS_LINKS=1` in `.env`. This is a **developer/operator convenience, off by default**: the shipped
+user-facing app never exposes operator consoles.
+
 ## What I deliberately did not build
 
 Restraint-with-reasons is a first-class signal here — each "won't" is a decision with a revisit trigger, not
