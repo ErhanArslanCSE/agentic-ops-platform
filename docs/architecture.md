@@ -220,9 +220,9 @@ is no import-linter and no plugin loader, so restraint is proven by construction
   role/mask-keyed), not built at this data size where it would add invalidation cost for no measurable gain.
 
 **Redis never holds an authorization decision.** Authorization is re-derived from a freshly validated JWT on
-every request, so token expiry and revocation are always honoured. Caching is limited to stable reads, or
-uses write-through / TTL invalidation, so a read right after a write can't serve a stale row. Losing Redis
-loses convenience, never truth and never an access-control guarantee.
+every request, so an expired token is rejected immediately and a token revoked before expiry within the short
+access-token lifetime (immediate revocation via RFC 7662 introspection is designed-for). There is no tool-read
+cache at this scale. Losing Redis loses convenience, never truth and never an access-control guarantee.
 
 ---
 

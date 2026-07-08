@@ -4,9 +4,10 @@ Cache boundary (deliberate and load-bearing):
   * the JWKS client is cached — it memoises the realm's public signing KEYS, which rotate
     rarely; caching them avoids a network fetch per request.
   * the authorization DECISION is never cached — `get_caller` re-validates the bearer token
-    (signature, exp, iss, aud) and re-derives roles on EVERY request, so an expired or
-    revoked token stops working immediately. Nothing here reads a role from a session or
-    from Redis.
+    (signature, exp, iss, aud) and re-derives roles on EVERY request, so an EXPIRED token stops
+    working immediately and a token revoked before expiry stops working within the short
+    access-token lifetime (bounded; immediate revocation via RFC 7662 introspection is
+    designed-for). Nothing here reads a role from a session or from Redis.
 
 `require_roles` is the HTTP guard; it delegates the actual role check to the shared
 `core.auth.context.assert_roles`, the same function the step-08 MCP tool boundary uses —

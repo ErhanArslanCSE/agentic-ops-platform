@@ -72,7 +72,8 @@ def _load_skills() -> dict[str, Skill]:
 
 class KeycloakTokenVerifier(TokenVerifier):
     """Validates the bearer JWT against the realm JWKS on EVERY request (FastMCP re-runs this
-    per tool-call POST, so mid-session expiry/revocation is honoured). Reuses the RS256-pinned
+    per tool-call POST, so an expired token is rejected mid-session and a revoked one within the
+    short access-token lifetime). Reuses the RS256-pinned
     `validate_access_token` — no second validator, no widened algorithm."""
 
     def __init__(self) -> None:

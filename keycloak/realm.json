@@ -2,6 +2,7 @@
   "realm": "acme",
   "enabled": true,
   "sslRequired": "none",
+  "accessTokenLifespan": 300,
   "attributes": {
     "frontendUrl": "http://keycloak:8080"
   },

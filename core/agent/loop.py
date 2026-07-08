@@ -157,8 +157,9 @@ async def run_turn(
         # not carry grounding row-ids it never used (they would render under "unavailable").
         return AgentResult(answer=answer, grounded_row_ids={}, tool_trace=trace, soft_error=True)
 
-    # A FRESH MCP client/session per turn, carrying the caller's current bearer — so token
-    # expiry/revocation is honoured (the boundary re-validates every call). Every awaited call
+    # A FRESH MCP client/session per turn, carrying the caller's current bearer — so token expiry
+    # is honoured immediately and revocation within the token lifetime (the boundary re-validates
+    # every call). Every awaited call
     # is bounded by the REMAINING wall-clock budget, so the budget is a hard ceiling on
     # user-facing latency even if a provider/tool call stalls or its retries stack.
     transport = StreamableHttpTransport(url=mcp_url, headers={"Authorization": f"Bearer {token}"})
