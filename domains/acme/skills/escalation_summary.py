@@ -14,12 +14,15 @@ free text in the output is the caller's own `customer_name` argument (their quer
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any
 
 from core.auth.context import CallerContext
 from core.skills.base import Skill, ToolInvoker
 from core.tools.base import ToolResult, merge_row_ids
+from domains.acme._timeutil import now_utc as _now  # ONE shared clock (F24)
+from domains.acme._timeutil import to_dt as _to_dt  # ONE shared coercion (F24)
+from domains.acme.skills._common import resolve_customer_open_issues  # shared preamble (F23)
 
 RISK_LEVELS = ("Low", "Medium", "High", "Critical")
 
@@ -48,24 +51,6 @@ def assess_risk(
     return "Low"
 
 
-def _now() -> datetime:
-    return datetime.now(timezone.utc)
-
-
-def _to_dt(value: Any) -> datetime | None:
-    if value is None:
-        return None
-    if isinstance(value, datetime):
-        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
-    if isinstance(value, str):
-        try:
-            dt = datetime.fromisoformat(value)
-            return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
-        except ValueError:
-            return None
-    return None
-
-
 def _age_days(value: Any, now: datetime) -> float | None:
     dt = _to_dt(value)
     return None if dt is None else (now - dt).total_seconds() / 86400.0
@@ -77,29 +62,18 @@ def escalation_summary(
     now = _now()
     grounded: dict[str, list[int]] = {}
 
-    profile = invoke("get_customer_profile", {"customer_name": customer_name})
-    if not profile.found:
-        return ToolResult(
-            found=False, data={"customer": customer_name}, error="no matching customer"
-        )
-    merge_row_ids(grounded, profile.row_ids)
-    # Resolve the customer identity ONCE, here. Every downstream access uses the DB-resolved
-    # exact name, NEVER the raw arg — otherwise a fuzzy-matched typo (get_customer_profile
-    # resolves it) would miss the exact-match-only get_open_issues and silently report a
-    # falsely-Low risk for a customer who is actually escalating.
-    resolved_name = (profile.data or {}).get("name") or customer_name
-    # Contact presence only — a masked email ("***") still counts as present (mask-safe).
-    contact_present = bool((profile.data or {}).get("email"))
-
-    issues_result = invoke("get_open_issues", {"customer_name": resolved_name})
-    if not issues_result.found:
-        # The profile resolved a customer but the exact issue lookup didn't find them — an
-        # internal inconsistency. Fail loudly (audited ERROR) rather than answer falsely-Low.
-        raise ValueError(
-            f"escalation_summary: resolved customer {resolved_name!r} not found by get_open_issues"
-        )
-    merge_row_ids(grounded, issues_result.row_ids)
-    open_issues = (issues_result.data or {}).get("open_issues", [])
+    # Shared preamble (F23): resolve the customer, apply the found=False early-return contract, take
+    # the DB-resolved name, fan out to get_open_issues, and merge grounding — identical to sla_status.
+    pre = resolve_customer_open_issues(invoke, customer_name, grounded)
+    if pre.not_found is not None:
+        return pre.not_found
+    resolved_name = pre.resolved_name
+    open_issues = pre.open_issues
+    # Contact presence from the PRE-MASK flag get_customer_profile stamps (F10) — NOT from the
+    # (role-masked) email field: a NULL email masks to "***" for sales, so bool(email) would read
+    # True and SUPPRESS the "no contact email" gap for sales while surfacing it for support/admin.
+    # The pre-mask flag makes the gap role-independent (this skill is billed as deterministic).
+    contact_present = bool(pre.profile_data.get("has_contact_email"))
 
     # Per open issue: gather ONLY structured activity signals (update count + latest timestamp);
     # the note text is never read.
@@ -108,9 +82,10 @@ def escalation_summary(
         merge_row_ids(grounded, history.row_ids)
         updates = (history.data or {}).get("updates", [])
         issue["update_count"] = len(updates)
-        issue["last_update"] = max(
-            (u["created_at"] for u in updates), default=issue.get("updated_at")
-        )
+        # No `updated_at` fallback (F25): get_open_issues does not project it, so the old
+        # default was always None AND unreachable (the update_count==0 branch never reads
+        # last_update). Keep the default explicitly None — no orphan reference to a dropped column.
+        issue["last_update"] = max((u["created_at"] for u in updates), default=None)
 
     # ---- structured signals ----
     open_count = len(open_issues)

@@ -29,6 +29,15 @@ from typing import Any, Literal
 
 from core.auth.context import CallerContext
 
+# Authoritative vocabularies imported from their ONE source — never re-hardcoded here (F13/F15):
+#   * RISK_LEVELS — the skill owns the risk vocabulary; the presenter must not drift a stale copy
+#     (a 5th level added to the skill would otherwise blank the whole card).
+#   * TOOLS.required_roles — the MCP boundary's authoritative RBAC policy; the cosmetic action-button
+#     gate is DERIVED from it (per specific tool) so the UI can never offer a button a role would be
+#     DENIED at the boundary, nor hide one it is entitled to.
+from domains.acme.skills.escalation_summary import RISK_LEVELS as _RISK_LEVELS
+from domains.acme.tools.definitions import TOOLS as _TOOLS
+
 # The server-defined closed set. `type` is chosen by presenter code, never by model/tool/DB.
 ComponentType = Literal[
     "issue_table",
@@ -42,13 +51,22 @@ ComponentType = Literal[
     "similar_cases",
 ]
 
-_RISK_LEVELS = ("Low", "Medium", "High", "Critical")
 _NOTICE_LEVELS = ("info", "ok", "denied", "error")
-# Two ENTITLEMENT TIERS (not per-tool labels): "create" = admin-only writes; "update" = the
-# support+admin write tier. Each governed affordance is gated by the tier that MATCHES its tool's
-# real required_roles (create=admin -> complete_next_action; update=support+admin -> escalate_issue,
-# add_issue_update, update_issue_status). The gate is COSMETIC; the MCP boundary is authoritative.
+# The cosmetic CSS/label tier for a governed affordance. It is ONLY a presentation label — the
+# entitlement decision is NOT taken from it; it is derived from the specific tool's `required_roles`
+# (see `_entitled`). "create" = admin-only write tier; "update" = the support+admin write tier.
 _ACTION_GATES = ("create", "update")
+
+
+def _entitled(caller: CallerContext, tool: str) -> bool:
+    """Whether `caller` may invoke `tool`, read from the ONE authoritative RBAC policy (the MCP
+    boundary's `required_roles`). The cosmetic action-button gate derives from THIS (F13) — never a
+    re-hardcoded role literal — so a tightened `required_roles` immediately hides the button, and the
+    UI can never offer an affordance the boundary would DENY (a spurious DENIED audit row + confusing
+    UX) nor hide one the caller is entitled to."""
+    return bool(caller.roles & _TOOLS[tool].required_roles)
+
+
 # The closed vocabularies for the new deterministic cards (server-set, never model/tool/DB text).
 _SLA_STATES = ("within", "at-risk", "breached")
 _MAX_NOTE = 200  # cap any free-text field length defensively before it reaches a template
@@ -153,13 +171,19 @@ class NoticeData:
 class ActionButtonData:
     label: str
     message: str  # SERVER-COMPOSED; posted to the existing /ui/chat, never a tool name from a form
-    gate: str  # one of _ACTION_GATES — drives the COSMETIC template role-gate only
+    gate: str  # one of _ACTION_GATES — a COSMETIC CSS/label tier ONLY, never the entitlement source
+    # The SINGLE role decision, computed ONCE in the presenter from the tool's authoritative
+    # required_roles (F13). The template renders the button iff this is True — it does NOT re-derive
+    # roles. Defaults True so a directly-constructed affordance renders unless explicitly gated off.
+    entitled: bool = True
 
     def __post_init__(self) -> None:
         _require_str(self.label, "ActionButtonData.label")
         _require_str(self.message, "ActionButtonData.message")
         if self.gate not in _ACTION_GATES:
             raise ValueError(f"gate must be one of {_ACTION_GATES}, got {self.gate!r}")
+        if not isinstance(self.entitled, bool):
+            raise TypeError("ActionButtonData.entitled must be a bool")
 
 
 # --------------------------------------------------------------------------- #
@@ -399,35 +423,40 @@ def _risk_components(
     # Seed ONE governed action affordance from the trusted result — only for an entitled caller,
     # and only when there is an issue to act on. The button POSTs a server-composed message to the
     # existing /ui/chat; enforcement stays at the MCP boundary (the gate here is cosmetic).
+    # ONE governed affordance, chosen by entitlement DERIVED from the tool's required_roles (F13):
+    # the create-next-action write (admin tier) if entitled, else the status-update write
+    # (support+admin tier). No role literals — a tightened required_roles reshapes this automatically.
     issue_id = _first_issue_id(envelope)
     if issue_id is not None:
-        if "admin" in caller.roles:
+        if _entitled(caller, "create_next_action"):
             action = str(inner.get("recommended_next_action", "record a next action"))[:_MAX_NOTE]
             out.append(
-                Component(
-                    type="action_button",
-                    data=ActionButtonData(
-                        label="Create next action",
-                        message=f"Create a next action for issue {issue_id}: {action}",
-                        gate="create",
-                    ),
+                _action_button(
+                    label="Create next action",
+                    message=f"Create a next action for issue {issue_id}: {action}",
+                    gate="create",
                 )
             )
-        elif "support_user" in caller.roles:
+        elif _entitled(caller, "update_issue_status"):
             out.append(
-                Component(
-                    type="action_button",
-                    data=ActionButtonData(
-                        label="Set issue to pending",
-                        message=f"Update issue {issue_id} status to pending.",
-                        gate="update",
-                    ),
+                _action_button(
+                    label="Set issue to pending",
+                    message=f"Update issue {issue_id} status to pending.",
+                    gate="update",
                 )
             )
     return out
 
 
-def _not_found_notice(inner: dict[str, Any]) -> Component:
+# Tools whose found=False genuinely means "no customer matched that name" — only these get the
+# customer-lookup "No match found." vocabulary. Every other tool's found=False means the issue/item
+# wasn't found or the requested change wasn't allowed (F21).
+_CUSTOMER_LOOKUP_TOOLS = frozenset(
+    {"get_customer_profile", "get_open_issues", "escalation_summary", "sla_status"}
+)
+
+
+def _not_found_notice(tool: Any, inner: dict[str, Any]) -> Component:
     candidates = inner.get("candidates") if isinstance(inner, dict) else None
     if isinstance(candidates, list) and candidates:
         names = ", ".join(str(c) for c in candidates)
@@ -438,7 +467,18 @@ def _not_found_notice(inner: dict[str, Any]) -> Component:
                 text=f"Multiple customers match that name: {names}. Please be more specific.",
             ),
         )
-    return Component(type="notice", data=NoticeData(level="info", text="No match found."))
+    if tool in _CUSTOMER_LOOKUP_TOOLS:
+        return Component(type="notice", data=NoticeData(level="info", text="No match found."))
+    # Write/issue-keyed tools: found=False is a rejected change or a missing row, NOT a bad customer
+    # name. Use a tool-aware, calm message (a fixed string, not the raw error text) so the card no
+    # longer contradicts the chat answer with "No match found." for an issue that plainly exists.
+    return Component(
+        type="notice",
+        data=NoticeData(
+            level="info",
+            text="That couldn't be completed — the item wasn't found or the change wasn't allowed.",
+        ),
+    )
 
 
 def _action_button(label: str, message: str, gate: str) -> Component:
@@ -473,9 +513,9 @@ def _next_actions_components(inner: dict[str, Any], caller: CallerContext) -> li
         data=NextActionsTableData(issue_id=_as_int(inner.get("issue_id")), rows=tuple(rows)),
     )
     out: list[Component] = [table]
-    # Per OPEN row, an admin-only "Mark done" governed affordance (create tier == admin, matching
-    # complete_next_action.required_roles). Only seeded for an entitled caller (cosmetic gate).
-    if "admin" in caller.roles:
+    # Per OPEN row, a "Mark done" affordance gated by complete_next_action's required_roles (F13),
+    # derived — not a hardcoded "admin" literal. Only seeded for an entitled caller (cosmetic gate).
+    if _entitled(caller, "complete_next_action"):
         for r in rows:
             if r.status == "open":
                 out.append(
@@ -563,28 +603,33 @@ def _sla_components(inner: dict[str, Any], caller: CallerContext) -> list[Compon
         ),
     )
     out: list[Component] = [card]
-    # Seed the support+admin write-tier affordances (Escalate + Add note) from the FIRST breached
-    # issue — the pressing one to act on. `gate="update"` matches escalate_issue/add_issue_update's
-    # required_roles; only rendered for an entitled caller (cosmetic gate).
+    # Seed the Escalate + Add-note affordances from the FIRST breached issue (the pressing one), each
+    # gated by ITS OWN tool's required_roles (F13) — derived, not a hardcoded {admin, support_user}
+    # set. escalate_issue and add_issue_update happen to share the support+admin tier today, but the
+    # gate now follows each tool independently, so tightening one reshapes only its own button.
     target = breached_ids[0] if breached_ids else None
-    if target is not None and (caller.roles & {"admin", "support_user"}):
-        out.append(
-            _action_button(
-                label=f"Escalate issue {target}",
-                message=(
-                    f"Escalate issue {target}: its resolution SLA has been breached and it needs "
-                    "attention."
-                ),
-                gate="update",
+    if target is not None:
+        if _entitled(caller, "escalate_issue"):
+            out.append(
+                _action_button(
+                    label=f"Escalate issue {target}",
+                    message=(
+                        f"Escalate issue {target}: its resolution SLA has been breached and it "
+                        "needs attention."
+                    ),
+                    gate="update",
+                )
             )
-        )
-        out.append(
-            _action_button(
-                label=f"Add note to issue {target}",
-                message=f"Add an update note to issue {target}: reviewed during an SLA status check.",
-                gate="update",
+        if _entitled(caller, "add_issue_update"):
+            out.append(
+                _action_button(
+                    label=f"Add note to issue {target}",
+                    message=(
+                        f"Add an update note to issue {target}: reviewed during an SLA status check."
+                    ),
+                    gate="update",
+                )
             )
-        )
     return out
 
 
@@ -627,7 +672,7 @@ def _similar_cases(inner: dict[str, Any]) -> Component:
                 id=cid,
                 subject=str(c.get("subject", ""))[:_MAX_NOTE],
                 status=str(c.get("status", "")),
-                snippet=str(c.get("resolution_snippet") or "")[:_MAX_NOTE],
+                snippet=str(c.get("latest_note") or "")[:_MAX_NOTE],
             )
         )
     return Component(
@@ -666,7 +711,7 @@ def build_components(tool_results: list[dict[str, Any]], caller: CallerContext) 
         found = bool(envelope.get("found")) if isinstance(envelope, dict) else False
 
         if not found:
-            components.append(_not_found_notice(inner))
+            components.append(_not_found_notice(tool, inner))
             continue
 
         # --- ALLOWED, found: per-tool projection switch ---

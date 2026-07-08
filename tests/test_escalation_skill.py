@@ -75,8 +75,15 @@ def _fake_invoke(
 
     def invoke(name: str, args: dict) -> ToolResult:
         if name == "get_customer_profile":
+            # get_customer_profile stamps has_contact_email from the PRE-mask row (F10); the skill
+            # reads that flag, NOT bool(email). Mirror the real tool so this fake stays faithful.
             return ToolResult(
-                data={"name": "Meridian Retail Group", "email": email}, row_ids={"customers": [1]}
+                data={
+                    "name": "Meridian Retail Group",
+                    "email": email,
+                    "has_contact_email": email is not None,
+                },
+                row_ids={"customers": [1]},
             )
         if name == "get_open_issues":
             return ToolResult(
@@ -132,6 +139,64 @@ def test_output_shape_and_risk_level_is_one_of_four():
 def test_missing_contact_is_flagged():
     r = escalation_summary(CALLER, _fake_invoke(note="x", email=None), "Meridian Retail Group")
     assert any("contact email" in m for m in r.data["missing_info"])
+
+
+def test_masked_email_placeholder_still_flags_the_contact_gap_role_independently():
+    """F10: a NULL email masks to "***" for sales_user. Reading bool(email) would see "***", read
+    True, and SUPPRESS the "no contact email" gap for sales while support/admin (unmasked None)
+    surface it — a role-dependent answer from a skill billed as deterministic. The skill reads the
+    PRE-mask `has_contact_email=False` flag instead, so the gap is role-independent. This simulates
+    the sales projection: the email field is present-but-masked, the flag is False."""
+
+    def invoke(name: str, args: dict) -> ToolResult:
+        if name == "get_customer_profile":
+            return ToolResult(
+                data={"name": "C", "email": "***", "has_contact_email": False},
+                row_ids={"customers": [1]},
+            )
+        if name == "get_open_issues":
+            return ToolResult(data={"open_issues": []}, row_ids={"issues": []})
+        raise AssertionError(f"unexpected tool {name}")
+
+    gaps = escalation_summary(CALLER, invoke, "C").data["missing_info"]
+    assert any(
+        "contact email" in m for m in gaps
+    ), "a masked '***' email must NOT be mistaken for a present contact — the pre-mask flag governs"
+
+
+def test_issue_with_no_updates_flags_no_activity_not_phantom_staleness():
+    """F25: with zero updates, `last_update` defaults to None (no orphan fallback to a dropped
+    `updated_at` column). The missing-info loop takes the 'no recorded activity' branch and never
+    fabricates a staleness gap from a phantom timestamp."""
+    now = datetime.now(timezone.utc)
+    old = (now - timedelta(days=200)).isoformat()
+
+    def invoke(name: str, args: dict) -> ToolResult:
+        if name == "get_customer_profile":
+            return ToolResult(data={"name": "C", "email": "a@b"}, row_ids={"customers": [1]})
+        if name == "get_open_issues":
+            return ToolResult(
+                data={
+                    "open_issues": [
+                        {
+                            "id": 101,
+                            "subject": "s",
+                            "status": "open",
+                            "priority": "high",
+                            "opened_at": old,
+                            "updated_at": old,  # present but must NOT be used as a last_update fallback
+                        }
+                    ]
+                },
+                row_ids={"issues": [101]},
+            )
+        if name == "summarize_issue_history":
+            return ToolResult(data={"updates": []}, row_ids={})  # NO update history
+        raise AssertionError(f"unexpected tool {name}")
+
+    gaps = escalation_summary(CALLER, invoke, "C").data["missing_info"]
+    assert any("no recorded activity" in m for m in gaps)
+    assert not any("no update in" in m for m in gaps)
 
 
 def test_injection_in_a_note_cannot_influence_any_output():

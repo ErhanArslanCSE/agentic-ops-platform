@@ -45,8 +45,9 @@ def setup_tracing(service_name: str) -> bool:
             resource=Resource.create(
                 {
                     "service.name": service_name,
-                    # Phoenix groups traces by this — a NAMED project (not "default"). The app and
-                    # MCP share one project, distinguished within it by service.name.
+                    # Phoenix groups traces by this — a NAMED project (not "default"). The app AND
+                    # the MCP process both call setup_tracing() with the same PHOENIX_PROJECT_NAME, so
+                    # they share ONE project, distinguished within it by service.name ("app"/"mcp").
                     "openinference.project.name": os.environ.get(
                         "PHOENIX_PROJECT_NAME", "agentic-ops-platform"
                     ),

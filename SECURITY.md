@@ -55,6 +55,28 @@ I'd rather state these exactly than have them read as overclaims:
   invariant above, an *extension* of it, not a record-level owner/tenant predicate. The resolved-case
   precedent search (`find_similar_cases`) reads only resolved/closed issues, which are already all-role
   readable, so it adds no data-level filter at all.
+- **Cross-customer precedent visibility is deliberate (and consistent with the role-level line above).**
+  `find_similar_cases` returns resolved/closed cases from *any* customer — including each precedent's most
+  recent free-text update note (surfaced as `latest_note`, untrusted/fenced) — to *every* role, with no
+  customer/record scope. At first glance this sits oddly beside the `get_customer_profile` email mask, where a
+  `sales_user` sees a *single* customer's contact email replaced by `***`. The two are reconciled by the
+  role-level-not-record-level model: **operational precedent is role-level knowledge** (how a class of issue
+  was resolved), exactly like `get_open_issues`/`search_knowledge` let any role read any customer's queue or
+  any in-tier article — whereas the email mask is a **field-level PII control** on a directly-identifying
+  contact detail, an orthogonal axis. So a role reads cross-customer *precedent* by design, while a specific
+  *PII field* is still masked for the lower-trust role. If a client's data-governance required it, the upgrade
+  is the same record/tenant predicate noted above (add a `min_role`/tenant filter to the cases corpus, and/or
+  mask `latest_note` for `sales_user`); it is intentionally out of scope for this single-tenant internal-ops
+  demo. This is the field-mask vs role-level-read trade-off, stated so a reviewer sees it was a decision, not
+  an oversight. (Mirrored in the `find_similar_cases` docstring.)
+- **Session store is last-writer-wins on overlapping same-`session_id` turns.** `SessionStore.save` writes the
+  whole message list without a read-modify-write / optimistic lock, so two concurrent turns on one session can
+  silently drop a turn. Accepted for single-user interactive sessions; the designed-for upgrade is a per-session
+  lock or an append/CAS write. Identity/IDOR fencing (owner-stamp + `SessionOwnershipError`) is unaffected.
+- **Intra-turn Keycloak token expiry is unspecified (but fails closed).** The loop mints a fresh MCP client
+  with the current bearer per turn, so cross-turn revocation is honoured; a token expiring *between* tool calls
+  within one long turn is not surfaced as a clean re-login, but the MCP boundary re-validates every call, so a
+  mid-turn-expired token fails that call closed (audited). Accepted; bounded by the per-turn wall-clock ceiling.
 - **Posture: containment over content-filtering.** The primary control against prompt injection is
   deterministic RBAC at the tool boundary plus treating tool output as untrusted data (nonce-delimited), NOT a
   content filter — declined on OWASP evidence. Full rationale + the threat model + the evidence-cited

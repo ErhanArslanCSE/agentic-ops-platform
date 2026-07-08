@@ -40,7 +40,7 @@ from core.auth.context import AuthorizationError, CallerContext, assert_roles
 from core.auth.deps import get_jwks_client
 from core.auth.token import roles_from_claims, validate_access_token
 from core.db.pool import transaction
-from core.observability import install_log_redaction, log_tool_call
+from core.observability import install_log_redaction, log_tool_call, setup_tracing
 from core.skills.base import Skill
 from core.tools.base import Tool, ToolResult
 
@@ -414,6 +414,13 @@ def _allowed_hosts() -> list[str]:
     raw = os.environ.get("MCP_ALLOWED_HOSTS", "mcp")
     return [h.strip() for h in raw.split(",") if h.strip()]
 
+
+# Configure OTel for THIS process (F22) so the in-MCP embed, hybrid pgvector+FTS+RRF retrieval, and
+# audit write are visible Phoenix spans — not a black box. Idempotent + best-effort (a no-op when
+# PHOENIX_COLLECTOR_ENDPOINT is unset), sharing one project with the app via the same env; each is
+# distinguished within it by service.name. OpenAIInstrumentor (enabled inside) then captures the
+# gateway embed span in this process too.
+setup_tracing("mcp")
 
 # Module-level ASGI app for uvicorn (streamable-HTTP at /mcp, plus /health).
 app = build_server().http_app(allowed_hosts=_allowed_hosts())

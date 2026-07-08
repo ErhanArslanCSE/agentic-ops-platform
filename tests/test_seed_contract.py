@@ -283,6 +283,48 @@ def test_sla_every_priority_has_breaching_and_within():
         assert by_priority[priority]["within"] >= 1, f"no within-SLA open {priority} issue"
 
 
+def test_issue_status_enum_matches_the_status_vocabulary():
+    """F14: the ONE code-side status vocabulary must equal the DB `issue_status` enum labels AND the
+    args_schema enum (the MCP Literal gate) — so a status added to code without a DB migration (or
+    vice versa) fails HERE instead of becoming dead code with a green suite."""
+    from domains.acme.tools.definitions import TOOLS, VALID_STATUSES, _VALID_STATUSES
+
+    labels = {
+        r["enumlabel"]
+        for r in fetch_all(
+            "SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON e.enumtypid = t.oid "
+            "WHERE t.typname = 'issue_status'"
+        )
+    }
+    enum = set(TOOLS["update_issue_status"].args_schema["properties"]["status"]["enum"])
+    assert labels == _VALID_STATUSES == frozenset(VALID_STATUSES) == enum
+
+
+def test_no_issue_opened_before_its_customer_was_created():
+    """F12: an issue cannot be opened before its customer existed. Customers 7-12 previously used
+    now()-relative created_at while their frozen resolved-case precedents predated it — so as the
+    demo clock advanced, a resolved case read as dated months before the customer was onboarded,
+    undermining the grounding/auditability demo. Zero rows must violate opened_at >= created_at."""
+    bad = fetch_all(
+        "SELECT i.id AS issue_id, c.id AS customer_id, i.opened_at, c.created_at "
+        "FROM issues i JOIN customers c ON c.id = i.customer_id "
+        "WHERE i.opened_at < c.created_at ORDER BY i.id"
+    )
+    assert bad == [], f"issues opened before their customer's created_at: {bad}"
+
+
+def test_no_next_action_created_before_its_parent_issue_opened():
+    """F19: a next_action cannot be created before its parent issue existed. 5007/5008 previously
+    used now()-relative created_at that predated their (fresh, now()-relative) parent issues. Zero
+    rows must violate next_action.created_at >= parent issue.opened_at."""
+    bad = fetch_all(
+        "SELECT n.id AS action_id, n.issue_id, n.created_at, i.opened_at "
+        "FROM next_actions n JOIN issues i ON i.id = n.issue_id "
+        "WHERE n.created_at < i.opened_at ORDER BY n.id"
+    )
+    assert bad == [], f"next_actions created before their parent issue's opened_at: {bad}"
+
+
 def test_every_issue_category_enum_value_is_used():
     """Every issue_category enum label appears on at least one issue, so the top-problem-areas
     KPI (GROUP BY category) has full coverage."""

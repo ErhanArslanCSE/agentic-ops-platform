@@ -182,9 +182,25 @@ async def run_turn(
 
     def soft(answer: str, reason: str) -> AgentResult:
         _audit_loop_error(caller, reason)
-        # A soft-error answer is a canned failure message, not built from tool output — it must
-        # not carry grounding row-ids it never used (they would render under "unavailable").
-        return AgentResult(answer=answer, grounded_row_ids={}, tool_trace=trace, soft_error=True)
+        # F8: surface any tool calls ALREADY COMMITTED this turn. Each write tool commits its domain
+        # write + audit row in its OWN MCP transaction, so once mcp.call_tool returned the write is
+        # durable. If a LATER iteration then blows the budget, the user must still SEE that write
+        # (and it must persist to history) — otherwise they are told "try again", retry, and cause a
+        # silent duplicate INSERT. So we thread the REAL committed grounding/results/trace through,
+        # and persist the partial turn to session history (best-effort, terminal path).
+        if tool_results:
+            messages.append({"role": "assistant", "content": answer})
+            try:
+                session_store.save(user_id, session_id, messages)
+            except Exception as exc:  # noqa: BLE001 — a Redis blip must not mask the soft answer
+                logger.warning("partial-turn session save failed: %s", exc)
+        return AgentResult(
+            answer=answer,
+            grounded_row_ids=grounded,
+            tool_trace=trace,
+            tool_results=tool_results,
+            soft_error=True,
+        )
 
     # A FRESH MCP client/session per turn, carrying the caller's current bearer — so token expiry
     # is honoured immediately and revocation within the token lifetime (the boundary re-validates
@@ -209,8 +225,15 @@ async def run_turn(
                     # wait_for gives up). Outer wait_for aligns with the inner deadline. The only
                     # residual slack is the small per-call floor below when <1s of budget is left.
                     budget = max(remaining(), 1.0)
+                    # This is a CHAIN span, NOT an LLM span (F11): the OpenInference auto-instrumentor
+                    # already emits the authoritative LLM/ChatCompletion child span (with its own
+                    # llm.token_count.* off resp.usage). Stamping a SECOND LLM-kind span with the same
+                    # token counts double-counted Phoenix's "Total Tokens" (2x). We keep this span as
+                    # the CHAIN wrapper (budget/iteration context) and DO NOT stamp llm.token_count.*
+                    # here — the auto span is the sole LLM span. We still ACCUMULATE the turn totals
+                    # from resp for the AgentResult/logs (that is not a span attribute).
                     with _tracer.start_as_current_span("llm.chat") as llm_span:
-                        llm_span.set_attribute(_OI_KIND, "LLM")
+                        llm_span.set_attribute(_OI_KIND, "CHAIN")
                         llm_span.set_attribute("llm.provider", _PROVIDER)
                         llm_span.set_attribute("input.value", user_message)
                         llm_span.set_attribute("input.mime_type", "text/plain")
@@ -225,17 +248,13 @@ async def run_turn(
                             resp.text
                             or "tool_calls: " + ", ".join(c["name"] for c in resp.tool_calls),
                         )
-                        # OpenInference token-count keys so Phoenix reads usage + cost natively.
+                        # Accumulate turn totals from the response (NOT stamped as llm.token_count.*
+                        # on this span — see above; the auto LLM span carries those for Phoenix).
                         if resp.prompt_tokens is not None:
-                            llm_span.set_attribute("llm.token_count.prompt", resp.prompt_tokens)
                             turn_prompt += resp.prompt_tokens
                         if resp.completion_tokens is not None:
-                            llm_span.set_attribute(
-                                "llm.token_count.completion", resp.completion_tokens
-                            )
                             turn_completion += resp.completion_tokens
                         if resp.total_tokens is not None:
-                            llm_span.set_attribute("llm.token_count.total", resp.total_tokens)
                             turn_total += resp.total_tokens
                         llm_span.set_status(Status(StatusCode.OK))
                 except asyncio.TimeoutError:

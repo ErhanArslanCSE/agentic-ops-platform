@@ -12,7 +12,9 @@ SQL. `found=False` is a clean not-found; tools never raise for missing rows or i
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import datetime
+
+from opentelemetry import trace as otel_trace
 
 from core.auth.context import CallerContext
 from core.db.pool import execute, fetch_all, fetch_one
@@ -20,14 +22,25 @@ from core.llm.gateway import LLMGateway
 from core.rag import Corpus, hybrid_search
 from core.tools.base import Tool, ToolResult
 from core.tools.mask import mask_fields
+from domains.acme._timeutil import now_utc as _now  # ONE shared clock (F24)
 from domains.acme.sla_policy import SLA_TARGETS, evaluate_sla
 
 logger = logging.getLogger("acme.tools")
+# No-op tracer until setup_tracing() runs (the MCP process now configures it — F22), so the in-MCP
+# query embed is a visible Phoenix span alongside the OpenInference auto embeddings span.
+_tracer = otel_trace.get_tracer("acme.tools")
+_OI_KIND = "openinference.span.kind"  # OpenInference semantic-convention span-kind key
 
 # Roles that see the full customer contact details. sales_user sees the email masked.
 _FULL_CONTACT_ROLES = frozenset({"support_user", "admin"})
-# Statuses accepted by update_issue_status (matches the issue_status enum).
-_VALID_STATUSES = frozenset({"open", "pending", "resolved", "closed"})
+# THE single ordered status vocabulary (F14). Everything else is DERIVED from this one constant —
+# the update_issue_status membership check (`_VALID_STATUSES`) AND the args_schema `enum` (which
+# becomes the MCP `Literal[...]` hard gate) — so a new status can never be added to one and silently
+# forgotten in the other. A contract test asserts enum == frozenset == the DB `issue_status` labels.
+VALID_STATUSES = ("open", "pending", "resolved", "closed")
+_VALID_STATUSES = frozenset(VALID_STATUSES)
+# Terminal (settled) statuses — a closed ticket is not escalated (F6).
+_TERMINAL_STATUSES = frozenset({"resolved", "closed"})
 # Allowed status transitions (business policy — enforced in the tool body, not the RBAC
 # wrapper). A move to the same status is an idempotent no-op and always allowed.
 _ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
@@ -47,44 +60,57 @@ _FUZZY_AMBIGUOUS_EPS = 0.05
 _MAX_NOTE_LEN = 4000
 
 
-def _now() -> datetime:
-    return datetime.now(timezone.utc)
+def _resolve_customer(name: str) -> tuple[dict | None, str, list[str] | None]:
+    """THE single customer-name resolver (F17). Exact (case-insensitive) first, then a LEXICAL
+    TRIGRAM fuzzy fallback (pg_trgm) — NOT embeddings; the right tool for short-string typos at this
+    scale (ADR-0002). A wrong name match must never resolve to another tenant, so this stays lexical
+    and auditable (an inspectable similarity score).
+
+    Returns ``(row, match_type, candidates)`` where ``match_type`` is one of ``exact`` / ``fuzzy`` /
+    ``ambiguous`` / ``not_found``. Every name-keyed tool routes through here and then queries by the
+    resolved ``customer_id`` — so the SAME name yields the SAME existence answer everywhere (no more
+    profile-says-fuzzy-hit vs get_open_issues-says-not-found contradiction)."""
+    row = fetch_one(
+        "SELECT id, name, email, segment FROM customers WHERE lower(name) = lower(%s)", (name,)
+    )
+    if row is not None:
+        return row, "exact", None
+    # Fetch the top TWO so a near-tie between two customers is reported as AMBIGUOUS rather than
+    # silently returning one (possibly the wrong company).
+    rows = fetch_all(
+        "SELECT id, name, email, segment, similarity(name, %s) AS score "
+        "FROM customers WHERE similarity(name, %s) > %s "
+        "ORDER BY score DESC, id LIMIT 2",
+        (name, name, _FUZZY_THRESHOLD),
+    )
+    if len(rows) >= 2 and (rows[0]["score"] - rows[1]["score"]) < _FUZZY_AMBIGUOUS_EPS:
+        return None, "ambiguous", [r["name"] for r in rows]
+    if rows:
+        return {k: v for k, v in rows[0].items() if k != "score"}, "fuzzy", None
+    return None, "not_found", None
 
 
 def get_customer_profile(caller: CallerContext, customer_name: str) -> ToolResult:
-    """Look up a customer by name: exact (case-insensitive) first, then a LEXICAL TRIGRAM
-    fuzzy fallback (pg_trgm) — NOT embeddings. The contact email is masked unless the caller
-    is support_user/admin."""
-    row = fetch_one(
-        "SELECT id, name, email, segment FROM customers WHERE lower(name) = lower(%s)",
-        (customer_name,),
-    )
-    match_type = "exact"
-    if row is None:
-        # Lexical trigram fuzzy match (pg_trgm), NOT embeddings — the right tool for short-string
-        # typos at this scale (ADR-0002). Fetch the top TWO so a near-tie between two customers is
-        # reported as AMBIGUOUS rather than silently returning one (possibly the wrong company).
-        rows = fetch_all(
-            "SELECT id, name, email, segment, similarity(name, %s) AS score "
-            "FROM customers WHERE similarity(name, %s) > %s "
-            "ORDER BY score DESC, id LIMIT 2",
-            (customer_name, customer_name, _FUZZY_THRESHOLD),
+    """Look up a customer by name via the shared `_resolve_customer` (exact, then lexical trigram
+    fuzzy — NOT embeddings). The contact email is masked unless the caller is support_user/admin."""
+    row, match_type, candidates = _resolve_customer(customer_name)
+    if match_type == "ambiguous":
+        return ToolResult(
+            found=False,
+            data={"query": customer_name, "candidates": candidates},
+            error=f"ambiguous customer name — multiple close matches ({', '.join(candidates or [])})",
         )
-        if len(rows) >= 2 and (rows[0]["score"] - rows[1]["score"]) < _FUZZY_AMBIGUOUS_EPS:
-            candidates = [r["name"] for r in rows]
-            return ToolResult(
-                found=False,
-                data={"query": customer_name, "candidates": candidates},
-                error=f"ambiguous customer name — multiple close matches ({', '.join(candidates)})",
-            )
-        row = rows[0] if rows else None
-        match_type = "fuzzy"
     if row is None:
         return ToolResult(found=False, data={"query": customer_name}, error="no matching customer")
 
     customer_id = row["id"]
     data = {k: v for k, v in row.items() if k != "score"}
     data["match_type"] = match_type
+    # PRE-MASK contact-presence flag (F10). A NULL email masks to "***" for sales, so a consumer
+    # checking bool(email) would read True and mistake a genuine gap for a present contact — a
+    # role-dependent answer from a deterministic skill. Compute the flag from the raw row BEFORE
+    # masking so "no contact email" surfaces identically for every role.
+    data["has_contact_email"] = row.get("email") is not None
     # Role-tied field mask (NOT allow/deny). Applied to data only; row_ids are unaffected,
     # so the masked email cannot leak through grounding.
     if not (caller.roles & _FULL_CONTACT_ROLES):
@@ -93,29 +119,28 @@ def get_customer_profile(caller: CallerContext, customer_name: str) -> ToolResul
 
 
 def get_open_issues(caller: CallerContext, customer_name: str) -> ToolResult:
-    """Return a customer's OPEN issues (nothing resolved/closed appears)."""
-    rows = fetch_all(
-        "SELECT i.id, i.subject, i.status, i.priority, i.opened_at "
-        "FROM issues i JOIN customers c ON c.id = i.customer_id "
-        "WHERE lower(c.name) = lower(%s) AND i.status = 'open' "
-        "ORDER BY i.priority DESC, i.opened_at",
-        (customer_name,),
-    )
-    if not rows:
-        exists = fetch_one(
-            "SELECT 1 FROM customers WHERE lower(name) = lower(%s)", (customer_name,)
-        )
-        if exists is None:
-            return ToolResult(
-                found=False, data={"customer": customer_name}, error="no matching customer"
-            )
+    """Return a customer's OPEN issues (nothing resolved/closed appears). Resolves the customer name
+    through the shared `_resolve_customer` (so a typo resolves exactly like get_customer_profile),
+    then queries by the resolved customer_id."""
+    row, match_type, candidates = _resolve_customer(customer_name)
+    if match_type == "ambiguous":
         return ToolResult(
-            data={"customer": customer_name, "open_issues": []}, row_ids={"issues": []}
+            found=False,
+            data={"customer": customer_name, "candidates": candidates},
+            error=f"ambiguous customer name — multiple close matches ({', '.join(candidates or [])})",
         )
-    ids = [r["id"] for r in rows]
-    return ToolResult(
-        data={"customer": customer_name, "open_issues": rows}, row_ids={"issues": ids}
+    if row is None:
+        return ToolResult(
+            found=False, data={"customer": customer_name}, error="no matching customer"
+        )
+    rows = fetch_all(
+        "SELECT i.id, i.subject, i.status, i.priority, i.opened_at, i.escalated_at "
+        "FROM issues i WHERE i.customer_id = %s AND i.status = 'open' "
+        "ORDER BY i.priority DESC, i.opened_at",
+        (row["id"],),
     )
+    ids = [r["id"] for r in rows]
+    return ToolResult(data={"customer": row["name"], "open_issues": rows}, row_ids={"issues": ids})
 
 
 def summarize_issue_history(caller: CallerContext, issue_id: int) -> ToolResult:
@@ -177,6 +202,19 @@ def create_next_action(
     issue = fetch_one("SELECT 1 FROM issues WHERE id = %s", (issue_id,))
     if issue is None:
         return ToolResult(found=False, data={"issue_id": issue_id}, error="no such issue")
+    # Pre-validate due_at (strict ISO-8601) BEFORE any write, mirroring update_issue_status's
+    # validate-then-write discipline. A malformed value (''/'next Friday'/'2026-13-01') is a clean
+    # found=False with an actionable message — never an opaque ERROR audit row from a rolled-back
+    # INSERT that gives the agent nothing to act on.
+    if due_at is not None:
+        try:
+            datetime.fromisoformat(due_at)
+        except (ValueError, TypeError):
+            return ToolResult(
+                found=False,
+                data={"issue_id": issue_id, "due_at": due_at},
+                error=f"invalid due_at {due_at!r}; expected an ISO-8601 date/time",
+            )
     # Stamp the human-readable username (display), not the opaque sub identity key.
     created_by = caller.username or caller.user_id
     rows = execute(
@@ -261,10 +299,18 @@ def escalate_issue(caller: CallerContext, issue_id: int, reason: str) -> ToolRes
     (COALESCE keeps the first escalation time) and raises priority to `urgent` if lower. The
     "Escalated by <user>: <reason>" note is written ONLY on the null->set transition, so a repeat
     call is idempotent (no duplicate notes, no moved timestamp). A missing issue is a clean
-    not-found."""
-    row = fetch_one("SELECT priority, escalated_at FROM issues WHERE id = %s", (issue_id,))
+    not-found; a resolved/closed issue is rejected (you do not escalate a settled ticket)."""
+    row = fetch_one("SELECT status, priority, escalated_at FROM issues WHERE id = %s", (issue_id,))
     if row is None:
         return ToolResult(found=False, data={"issue_id": issue_id}, error="no such issue")
+    if row["status"] in _TERMINAL_STATUSES:
+        # Lifecycle guard (F6): a settled ticket is not escalated. Clean found=False, no write —
+        # this also stops a post-resolution escalation note masquerading as a precedent.
+        return ToolResult(
+            found=False,
+            data={"issue_id": issue_id, "status": row["status"]},
+            error=f"cannot escalate a {row['status']} issue",
+        )
     already_escalated = row["escalated_at"] is not None
     execute(
         "UPDATE issues SET "
@@ -336,7 +382,14 @@ def get_queue_summary(caller: CallerContext) -> ToolResult:
         category_breakdown[r["category"]] = category_breakdown.get(r["category"], 0) + 1
         if r["escalated_at"] is not None:
             escalated_count += 1
-        if evaluate_sla(priority=r["priority"], opened_at=r["opened_at"], now=now)["breached"]:
+        # F18: an urgent SLA measures from the escalation anchor (COALESCE(escalated_at, opened_at))
+        # so escalating an aged issue does not retroactively born-breach it.
+        if evaluate_sla(
+            priority=r["priority"],
+            opened_at=r["opened_at"],
+            escalated_at=r["escalated_at"],
+            now=now,
+        )["breached"]:
             sla_breach_count += 1
 
     oldest = min(open_rows, key=lambda r: r["opened_at"], default=None)
@@ -381,8 +434,11 @@ _KB_CORPUS = Corpus(
     select_cols=("id", "title", "body", "category", "min_role"),
 )
 # The resolved/closed precedent corpus (find_similar_cases). Dense arm = subject+notes embedding;
-# lexical arm = FTS over the subject. Resolved issues are already all-role readable, so scope (not
-# per-record RBAC) is the only filter here.
+# lexical arm = FTS over content_tsv, which is generated from search_text (subject+notes, owner-
+# populated by `make embed`) — so BOTH arms search the same evidence (F2). Resolved issues are
+# already all-role readable, so scope (not per-record RBAC) is the only filter here. NOTE: this is a
+# deliberate role-level (not record-level) exposure — a role reads any customer's precedent, exactly
+# like get_open_issues reads any customer's queue; see SECURITY.md for the cross-customer rationale.
 _CASES_CORPUS = Corpus(
     table="issues",
     id_col="id",
@@ -408,12 +464,17 @@ def _get_gateway() -> LLMGateway:
 def _embed_query(text: str) -> list[float] | None:
     """Embed a query via the gateway's local embed route. Returns None on ANY failure (no embed
     endpoint, gateway env absent, provider down) so retrieval DEGRADES cleanly to the FTS arm."""
-    try:
-        vectors = _get_gateway().embed([text])
-        return vectors[0] if vectors else None
-    except Exception:  # noqa: BLE001 — a failed embed is a degradation, never a tool error
-        logger.warning("query embedding unavailable; degrading to the FTS arm", exc_info=True)
-        return None
+    with _tracer.start_as_current_span("rag.embed_query") as span:
+        span.set_attribute(_OI_KIND, "EMBEDDING")
+        try:
+            vectors = _get_gateway().embed([text])
+            vector = vectors[0] if vectors else None
+            span.set_attribute("rag.embed_ok", vector is not None)
+            return vector
+        except Exception:  # noqa: BLE001 — a failed embed is a degradation, never a tool error
+            logger.warning("query embedding unavailable; degrading to the FTS arm", exc_info=True)
+            span.set_attribute("rag.embed_ok", False)
+            return None
 
 
 def _visible_min_roles(caller: CallerContext) -> list[str]:
@@ -457,28 +518,40 @@ def search_knowledge(caller: CallerContext, query: str) -> ToolResult:
 
 
 def find_similar_cases(caller: CallerContext, issue_id: int) -> ToolResult:
-    """READ (all roles): find RESOLVED/CLOSED issues whose subject + resolution history most
-    resemble the given (open) issue, so an answer can ground a 'suggest next action' in real
-    precedent. Dense arm embeds the query issue's subject + its notes; the corpus arm runs the
-    hybrid retrieval over resolved/closed issues, EXCLUDING the query issue and any non-resolved
-    one. Returns each precedent with a short resolution snippet (untrusted). Cites issue ids."""
+    """READ (all roles): find RESOLVED/CLOSED issues whose subject + update history most resemble the
+    given (open) issue, so an answer can ground a 'suggest next action' in real precedent. The DENSE
+    arm embeds the query issue's subject + its notes; the LEXICAL arm queries FTS with the query
+    issue's SUBJECT ONLY (F2) — because plainto_tsquery ANDs every lexeme, a subject+notes query
+    could never be satisfied against the corpus, leaving the FTS arm dead (and the no-embed degraded
+    path returning zero precedents). The corpus arm runs over resolved/closed issues, EXCLUDING the
+    query issue. Returns each precedent with its most recent update note (untrusted — NOT guaranteed
+    to be the resolution). Cites issue ids.
+
+    SCOPE (deliberate trade-off): precedents come from ANY customer, and each carries its free-text
+    latest_note — this is ROLE-level operational knowledge (how a class of issue was resolved),
+    consistent with get_open_issues/search_knowledge reading any customer's data, NOT a record-level
+    leak. It coexists with the field-level email mask in get_customer_profile (an orthogonal PII
+    control); see SECURITY.md ("Cross-customer precedent visibility is deliberate") for the full
+    rationale and the record/tenant-scoping upgrade path."""
     issue = fetch_one("SELECT id, subject FROM issues WHERE id = %s", (issue_id,))
     if issue is None:
         return ToolResult(found=False, data={"issue_id": issue_id}, error="no such issue")
     notes = fetch_all(
         "SELECT note FROM issue_updates WHERE issue_id = %s ORDER BY created_at, id", (issue_id,)
     )
-    query_text = "\n".join([issue["subject"], *[n["note"] for n in notes]])
+    # Dense arm sees the full symptom text (subject + notes); the lexical arm sees the subject only,
+    # so the ANDed tsquery is satisfiable against the corpus content_tsv (subject + notes).
+    dense_text = "\n".join([issue["subject"], *[n["note"] for n in notes]])
     rows = hybrid_search(
         _CASES_CORPUS,
         where_sql="status IN ('resolved', 'closed') AND id <> %s",
         where_params=[issue_id],
-        query_text=query_text,
-        query_vector=_embed_query(query_text),
+        query_text=issue["subject"],
+        query_vector=_embed_query(dense_text),
         limit=_RAG_TOP_K,
     )
     matched_ids = [r["id"] for r in rows]
-    snippets = _resolution_snippets(matched_ids)
+    latest_notes = _latest_notes(matched_ids)
     cases = [
         {
             "id": r["id"],
@@ -486,7 +559,7 @@ def find_similar_cases(caller: CallerContext, issue_id: int) -> ToolResult:
             "status": r["status"],
             "priority": r["priority"],
             "category": r["category"],
-            "resolution_snippet": snippets.get(r["id"]),  # UNTRUSTED — grounding only, fenced
+            "latest_note": latest_notes.get(r["id"]),  # UNTRUSTED — grounding only, fenced
         }
         for r in rows
     ]
@@ -496,8 +569,10 @@ def find_similar_cases(caller: CallerContext, issue_id: int) -> ToolResult:
     )
 
 
-def _resolution_snippets(issue_ids: list[int]) -> dict[int, str]:
-    """The most recent update note per resolved issue (the human resolution), snippet-capped."""
+def _latest_notes(issue_ids: list[int]) -> dict[int, str]:
+    """The most recent update note per issue (NOT guaranteed to be the resolution — there is no
+    is_resolution/resolved_at capture), snippet-capped. Surfaced as `latest_note` (F7): the honest
+    label for 'newest note', so the tool never over-claims a note is 'the resolution'."""
     if not issue_ids:
         return {}
     rows = fetch_all(
@@ -564,7 +639,7 @@ TOOLS: dict[str, Tool] = {
                 "issue_id": _int_arg("The issue id."),
                 "status": {
                     "type": "string",
-                    "enum": ["open", "pending", "resolved", "closed"],
+                    "enum": list(VALID_STATUSES),  # DERIVED from the one status vocabulary (F14)
                     "description": "The new status.",
                 },
             },
@@ -684,9 +759,9 @@ TOOLS: dict[str, Tool] = {
     "find_similar_cases": Tool(
         name="find_similar_cases",
         description=(
-            "Find resolved/closed issues most similar to a given issue (by symptom and resolution "
+            "Find resolved/closed issues most similar to a given issue (by symptom and update "
             "history), so you can suggest a next action grounded in real precedent. Returns each "
-            "precedent with a short resolution snippet and its issue id to cite. All roles."
+            "precedent with its most recent update note and its issue id to cite. All roles."
         ),
         args_schema={
             "type": "object",

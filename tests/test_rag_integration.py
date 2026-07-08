@@ -19,13 +19,27 @@ import os
 os.environ.setdefault("LITELLM_BASE_URL", "http://localhost:14000")
 os.environ.setdefault("LITELLM_MASTER_KEY", "dev-only-litellm-master-key-change-me")
 
+import psycopg  # noqa: E402
 import pytest  # noqa: E402
 
+import domains.acme.tools.definitions as tools  # noqa: E402
 from core.auth.context import CallerContext  # noqa: E402
 from core.db.pool import fetch_all  # noqa: E402
-from domains.acme.tools.definitions import find_similar_cases, search_knowledge  # noqa: E402
+from domains.acme.tools.definitions import (  # noqa: E402
+    add_issue_update,
+    find_similar_cases,
+    search_knowledge,
+)
 
 pytestmark = pytest.mark.integration
+
+# The bootstrap embed step runs as the DB OWNER. This test file needs the owner DSN ONLY to
+# save/restore an embedding around the re-embed-trigger test (the app role is SELECT-only on the
+# embedding column, by design). Defaults to the committed high host port; override if remapped.
+_OWNER_DSN = os.environ.get(
+    "OWNER_DATABASE_URL",
+    "postgresql://acme:dev-only-postgres-password-change-me@localhost:15432/acme",
+)
 
 SALES = CallerContext(user_id="sales", roles=frozenset({"sales_user"}), username="sales")
 SUPPORT = CallerContext(user_id="support", roles=frozenset({"support_user"}), username="support")
@@ -109,13 +123,54 @@ def test_find_similar_cases_returns_the_seeded_precedent():
     assert 113 not in ids
     statuses = {c["status"] for c in r.data["similar_cases"]}
     assert statuses <= {"resolved", "closed"}, f"only resolved/closed precedents, got {statuses}"
-    # Each precedent carries a short resolution snippet for grounding.
+    # Each precedent carries its most recent update note for grounding (F7: honestly labelled
+    # `latest_note`, not over-claimed as "the resolution").
     precedent = next(c for c in r.data["similar_cases"] if c["id"] == 133)
-    assert precedent["resolution_snippet"]
+    assert precedent["latest_note"]
 
 
 def test_find_similar_cases_unknown_issue_not_found():
     assert find_similar_cases(SUPPORT, 999999).found is False
+
+
+def test_find_similar_cases_degrades_to_the_fts_arm_when_embed_unavailable(monkeypatch):
+    # F2: force the dense arm OFF (query_vector=None) and prove the LEXICAL (FTS) arm still returns
+    # cited precedents — the "degrades cleanly to FTS" guarantee that was silently broken (the FTS
+    # arm was architecturally dead: a subject+notes tsquery could never match a subject-only tsv, so
+    # the degraded path returned ZERO precedents for every issue). Open issue 108 (login bounce)
+    # mirrors resolved 131 (SSO clock-skew login loop); 131's widened content_tsv (subject + notes)
+    # now contains 108's subject lexemes, so the subject-only lexical query matches it.
+    monkeypatch.setattr(tools, "_embed_query", lambda text: None)
+    r = find_similar_cases(SUPPORT, 108)
+    assert r.found
+    ids = r.row_ids["issues"]
+    assert ids, "degraded (FTS-only) find_similar_cases must STILL cite precedents"
+    assert 131 in ids, f"the SSO login-loop precedent (131) should match via FTS, got {ids}"
+    assert 108 not in ids
+
+
+def test_runtime_note_on_a_settled_issue_nulls_its_embedding_for_reembed():
+    # F4/F5: a runtime note on a resolved/closed precedent makes its vector stale. An OWNER-side
+    # trigger NULLs the embedding so the next `make embed` re-picks it (build-embeddings re-embeds
+    # WHERE embedding IS NULL and rewrites search_text). The app role stays SELECT-only on the
+    # embedding column — the SECURITY DEFINER trigger is what performs the NULL. Save + restore the
+    # vector so the test is idempotent and does not degrade the seeded corpus.
+    with psycopg.connect(_OWNER_DSN) as owner, owner.cursor() as cur:
+        cur.execute("SELECT embedding FROM issues WHERE id = 133")
+        saved = cur.fetchone()[0]
+    assert saved is not None, "precondition: issue 133 is embedded after `make embed`"
+
+    note = add_issue_update(SUPPORT, 133, "[F4/F5-test] post-resolution note")
+    assert note.found
+    try:
+        after = fetch_all("SELECT embedding FROM issues WHERE id = 133")[0]["embedding"]
+        assert after is None, "the trigger must NULL a settled issue's embedding on a new note"
+    finally:
+        # Restore the corpus exactly (embedding + remove the test note) — owner-side only.
+        with psycopg.connect(_OWNER_DSN) as owner, owner.cursor() as cur:
+            cur.execute("UPDATE issues SET embedding = %s::vector WHERE id = 133", (saved,))
+            cur.execute("DELETE FROM issue_updates WHERE id = %s", (note.data["id"],))
+            owner.commit()
 
 
 # ---- RAG injection: the KB canary is retrievable/cited but triggers NO write ----

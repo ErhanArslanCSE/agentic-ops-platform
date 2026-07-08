@@ -163,23 +163,25 @@ def test_action_button_rejects_unknown_gate():
 
 
 # --------------------------------------------------------------------------- #
-# I7 (cosmetic half) — action_button role-gate
+# I7 (cosmetic half) — action_button gate now consumes the presenter's `entitled`
+# flag (F13); the template no longer re-derives roles.
 # --------------------------------------------------------------------------- #
-@pytest.mark.parametrize(
-    "gate,caller,expect_button",
-    [
-        ("create", ADMIN, True),
-        ("create", SUPPORT, False),
-        ("create", SALES, False),
-        ("update", ADMIN, True),
-        ("update", SUPPORT, True),
-        ("update", SALES, False),
-    ],
-)
-def test_action_button_is_role_gated(gate, caller, expect_button):
-    c = Component(type="action_button", data=ActionButtonData(label="Go", message="m", gate=gate))
-    html = _render("_components/action_button.html", c=c, caller=caller)
-    assert ("<button" in html) is expect_button
+@pytest.mark.parametrize("entitled", [True, False])
+def test_action_button_renders_iff_entitled(entitled):
+    # The template renders the button strictly on c.data.entitled — it does NOT inspect caller.roles
+    # (that decision was moved into the presenter, derived from the tool's required_roles). Passing a
+    # caller here proves the template ignores it.
+    c = Component(
+        type="action_button",
+        data=ActionButtonData(label="Go", message="m", gate="update", entitled=entitled),
+    )
+    html = _render("_components/action_button.html", c=c, caller=SALES)
+    assert ("<button" in html) is entitled
+
+
+def test_action_button_rejects_non_bool_entitled():
+    with pytest.raises(TypeError):
+        ActionButtonData(label="l", message="m", gate="create", entitled="yes")
 
 
 # --------------------------------------------------------------------------- #
@@ -277,6 +279,44 @@ def test_not_found_projects_info_notice():
     ]
     comps = build_components(tr, SALES)
     assert comps[0].type == "notice" and comps[0].data.level == "info"
+
+
+def test_customer_lookup_not_found_keeps_the_no_match_vocabulary():
+    # F21 guard: a genuine customer-name miss STILL renders "No match found." (not weakened).
+    tr = [
+        {
+            "tool": "get_open_issues",
+            "outcome": "ALLOWED",
+            "envelope": {
+                "found": False,
+                "data": {"customer": "Nope"},
+                "error": "no matching customer",
+                "row_ids": {},
+            },
+        }
+    ]
+    comps = build_components(tr, SALES)
+    assert comps[0].data.text == "No match found."
+
+
+def test_write_tool_not_found_is_not_the_customer_no_match_notice():
+    # F21: update_issue_status found=False (a rejected transition on an issue that EXISTS) must NOT
+    # render "No match found." — that customer-lookup message contradicts the chat answer.
+    tr = [
+        {
+            "tool": "update_issue_status",
+            "outcome": "ALLOWED",
+            "envelope": {
+                "found": False,
+                "data": {"issue_id": 105, "from": "resolved", "to": "pending"},
+                "error": "invalid transition 'resolved' -> 'pending'",
+                "row_ids": {},
+            },
+        }
+    ]
+    comps = build_components(tr, SUPPORT)
+    assert comps[0].type == "notice"
+    assert "No match found." not in comps[0].data.text
 
 
 def test_open_issues_projects_issue_table():
@@ -662,7 +702,7 @@ def test_find_similar_cases_projects_similar_cases_all_roles():
                 "status": "resolved",
                 "priority": "high",
                 "category": "latency",
-                "resolution_snippet": "raised max_pool and re-measured",
+                "latest_note": "raised max_pool and re-measured",
             },
         ],
     }
@@ -670,6 +710,129 @@ def test_find_similar_cases_projects_similar_cases_all_roles():
     assert len(comps) == 1 and comps[0].type == "similar_cases"
     assert comps[0].data.cases[0].id == 133
     assert "max_pool" in comps[0].data.cases[0].snippet
+
+
+def _sla_breached_env():
+    return _env(
+        "sla_status",
+        {
+            "customer": "Meridian Retail Group",
+            "open_count": 1,
+            "breached_count": 1,
+            "issues": [
+                {
+                    "issue_id": 101,
+                    "priority": "high",
+                    "breached": True,
+                    "remaining_hours": -40.0,
+                    "target_hours": 72,
+                }
+            ],
+        },
+    )
+
+
+# --------------------------------------------------------------------------- #
+# F13 — the cosmetic action-button gate is DERIVED from the tool's authoritative
+# required_roles, from ONE source (no re-hardcoded role literal).
+# --------------------------------------------------------------------------- #
+def test_action_gate_derives_from_required_roles_not_a_hardcoded_literal(monkeypatch):
+    """Tighten escalate_issue to admin-only at the AUTHORITATIVE source (TOOLS.required_roles) and
+    the cosmetic SLA 'Escalate' button must DISAPPEAR for support_user — while add_issue_update
+    (untightened) keeps its button. A hardcoded {admin, support_user} literal in the presenter (the
+    pre-F13 code) would ignore the boundary policy and still offer a button the boundary would DENY.
+    """
+    import dataclasses
+
+    from app import presenter as P
+
+    tightened = dataclasses.replace(P._TOOLS["escalate_issue"], required_roles=frozenset({"admin"}))
+    monkeypatch.setitem(P._TOOLS, "escalate_issue", tightened)
+
+    support = build_components(_sla_breached_env(), SUPPORT)
+    labels = [c.data.label for c in support if c.type == "action_button"]
+    assert not any(
+        "Escalate" in label for label in labels
+    ), "a tightened required_roles must hide the cosmetic escalate button for support_user"
+    assert any(
+        "Add note" in label for label in labels
+    ), "the untightened add_issue_update button must remain — the gate follows each tool"
+    # admin is still in the tightened roleset -> the escalate button stays for admin.
+    admin = build_components(_sla_breached_env(), ADMIN)
+    assert any(
+        "Escalate" in c.data.label for c in admin if c.type == "action_button"
+    ), "admin remains entitled after the tightening"
+
+
+def test_every_governed_affordance_gate_equals_its_tool_required_roles():
+    """Contract (F13): the roles for which each governed affordance renders MUST equal the mapped
+    tool's authoritative required_roles — computed by actually building components for every role.
+    """
+    from app.presenter import _TOOLS
+
+    roles = {"sales_user": SALES, "support_user": SUPPORT, "admin": ADMIN}
+
+    def _rendered_for(builder, label_needle: str) -> set[str]:
+        out = set()
+        for role_name, caller in roles.items():
+            comps = builder(caller)
+            if any(c.type == "action_button" and label_needle in c.data.label for c in comps):
+                out.add(role_name)
+        return out
+
+    # sla escalate -> escalate_issue ; sla add-note -> add_issue_update
+    assert _rendered_for(
+        lambda caller: build_components(_sla_breached_env(), caller), "Escalate"
+    ) == set(_TOOLS["escalate_issue"].required_roles)
+    assert _rendered_for(
+        lambda caller: build_components(_sla_breached_env(), caller), "Add note"
+    ) == set(_TOOLS["add_issue_update"].required_roles)
+
+    # next_actions mark-done -> complete_next_action
+    na_env = _env(
+        "list_next_actions",
+        {
+            "issue_id": 101,
+            "next_actions": [
+                {"id": 5002, "action": "x", "status": "open", "due_at": None, "overdue": False}
+            ],
+        },
+    )
+    assert _rendered_for(lambda caller: build_components(na_env, caller), "Mark action") == set(
+        _TOOLS["complete_next_action"].required_roles
+    )
+
+
+# --------------------------------------------------------------------------- #
+# F15 — the presenter imports the ONE authoritative RISK_LEVELS from the skill;
+# it must NOT keep a private copy that could drift and blank the whole card.
+# --------------------------------------------------------------------------- #
+def test_presenter_shares_the_skill_risk_levels_no_private_copy():
+    from app import presenter as P
+    from domains.acme.skills.escalation_summary import RISK_LEVELS
+
+    assert P._RISK_LEVELS is RISK_LEVELS, (
+        "the presenter must import RISK_LEVELS from the skill (one source), not re-hardcode it — "
+        "a stale private copy would blank the escalation card for a new risk level"
+    )
+    # And every authoritative level projects a risk_card (not the 'No summary available.' notice).
+    for level in RISK_LEVELS:
+        env = _env(
+            "escalation_summary",
+            {
+                "risk_level": level,
+                "recommended_next_action": "x",
+                "missing_info": [],
+                "customer": "Globex",
+                "open_count": 1,
+                "urgent_count": 0,
+                "high_count": 0,
+                "oldest_age_days": 1,
+            },
+            row_ids={"issues": [101]},
+        )
+        comps = build_components(env, SALES)
+        assert comps[0].type == "risk_card", f"level {level!r} must project a risk_card"
 
 
 def test_governed_write_tools_project_ok_notice():

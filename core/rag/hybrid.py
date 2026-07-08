@@ -24,7 +24,14 @@ import re
 from dataclasses import dataclass
 from typing import Any, Sequence
 
+from opentelemetry import trace as otel_trace
+
 from core.db.pool import fetch_all
+
+# No-op tracer until setup_tracing() runs in the host process (F22: the MCP process now configures
+# it too, so this in-MCP retrieval is a visible Phoenix span, not a black box).
+_tracer = otel_trace.get_tracer("rag.hybrid")
+_OI_KIND = "openinference.span.kind"  # OpenInference semantic-convention span-kind key
 
 # RRF constant (Cormack et al. 2009). A larger k flattens the contribution of top ranks; 60 is the
 # widely-used default and is deliberately a FIXED literal, never input-derived.
@@ -66,24 +73,14 @@ def to_vector_literal(vector: Sequence[float]) -> str:
     return "[" + ",".join(str(float(x)) for x in vector) + "]"
 
 
-def hybrid_search(
-    corpus: Corpus,
-    *,
-    where_sql: str,
-    where_params: Sequence[Any],
-    query_text: str,
-    query_vector: Sequence[float] | None,
-    k: int = DEFAULT_RRF_K,
-    limit: int = DEFAULT_LIMIT,
-    candidate_pool: int = DEFAULT_CANDIDATE_POOL,
-) -> list[dict[str, Any]]:
-    """Run the hybrid retrieval and return the top ``limit`` fused rows (each a dict of the
-    corpus display columns plus ``_score``). If ``query_vector`` is falsy (no embed endpoint /
-    embedding unavailable), DEGRADE to the lexical (FTS) arm alone — still returns cited rows.
+def build_hybrid_sql(corpus: Corpus, where_sql: str, *, with_vector: bool) -> str:
+    """Build the parameterised hybrid-retrieval SQL for ``corpus`` under ``where_sql``.
 
-    The visibility/scope predicate (``where_sql`` + ``where_params``) is applied ONCE, in the
-    ``visible`` CTE that BOTH arms draw from, so a filtered-out row can never surface through
-    either arm nor through the returned ids — the RBAC filter gates bodies and ids together.
+    Extracted (and pure) so the query shape is unit-testable without a DB. The ``visible`` CTE is
+    declared ``NOT MATERIALIZED`` (F9): it is referenced up to 4× in the vector path, so PostgreSQL
+    would otherwise MATERIALIZE it and the dense arm would run an exact full-corpus cosine scan,
+    bypassing the HNSW index (``idx_*_embedding``). Inlining lets the planner push the ANN ORDER BY
+    into an Index Scan on the base table.
     """
     table = _ident(corpus.table)
     id_col = _ident(corpus.id_col)
@@ -92,9 +89,9 @@ def hybrid_search(
     select_list = ", ".join(_ident(c) for c in corpus.select_cols)
     qualified_select = ", ".join(f"v.{_ident(c)}" for c in corpus.select_cols)
 
-    if query_vector:
-        sql = (
-            f"WITH visible AS ("
+    if with_vector:
+        return (
+            f"WITH visible AS NOT MATERIALIZED ("
             f"  SELECT {id_col} AS _id, {emb_col} AS _emb, {tsv_col} AS _tsv, {select_list}"
             f"  FROM {table} WHERE {where_sql}"
             f"),"
@@ -120,21 +117,10 @@ def hybrid_search(
             f"FROM fused f JOIN visible v ON v._id = f._id "
             f"ORDER BY f._score DESC, v._id LIMIT %s"
         )
-        params = [
-            *where_params,
-            query_text,
-            to_vector_literal(query_vector),
-            candidate_pool,
-            candidate_pool,
-            k,
-            k,
-            limit,
-        ]
-        return fetch_all(sql, params)
 
     # --- Degraded (FTS-only) path: no embed endpoint, still returns cited rows. ---
-    sql = (
-        f"WITH visible AS ("
+    return (
+        f"WITH visible AS NOT MATERIALIZED ("
         f"  SELECT {id_col} AS _id, {tsv_col} AS _tsv, {select_list}"
         f"  FROM {table} WHERE {where_sql}"
         f"),"
@@ -143,5 +129,49 @@ def hybrid_search(
         f"FROM visible v, q WHERE v._tsv @@ q.tsq "
         f"ORDER BY _score DESC, v._id LIMIT %s"
     )
-    params = [*where_params, query_text, limit]
-    return fetch_all(sql, params)
+
+
+def hybrid_search(
+    corpus: Corpus,
+    *,
+    where_sql: str,
+    where_params: Sequence[Any],
+    query_text: str,
+    query_vector: Sequence[float] | None,
+    k: int = DEFAULT_RRF_K,
+    limit: int = DEFAULT_LIMIT,
+    candidate_pool: int = DEFAULT_CANDIDATE_POOL,
+) -> list[dict[str, Any]]:
+    """Run the hybrid retrieval and return the top ``limit`` fused rows (each a dict of the
+    corpus display columns plus ``_score``). If ``query_vector`` is falsy (no embed endpoint /
+    embedding unavailable), DEGRADE to the lexical (FTS) arm alone — still returns cited rows.
+
+    The visibility/scope predicate (``where_sql`` + ``where_params``) is applied ONCE, in the
+    ``visible`` CTE that BOTH arms draw from, so a filtered-out row can never surface through
+    either arm nor through the returned ids — the RBAC filter gates bodies and ids together.
+    """
+    # Observe the retrieval as a named RETRIEVER span (F22) — no-op unless the host process
+    # configured tracing, so this is free in tests and the app, and visible in the MCP process.
+    with _tracer.start_as_current_span("rag.hybrid_search") as span:
+        span.set_attribute(_OI_KIND, "RETRIEVER")
+        span.set_attribute("rag.corpus", corpus.table)
+        span.set_attribute("rag.arm", "hybrid" if query_vector else "fts")
+        span.set_attribute("rag.limit", limit)
+        if query_vector:
+            sql = build_hybrid_sql(corpus, where_sql, with_vector=True)
+            params = [
+                *where_params,
+                query_text,
+                to_vector_literal(query_vector),
+                candidate_pool,
+                candidate_pool,
+                k,
+                k,
+                limit,
+            ]
+        else:
+            sql = build_hybrid_sql(corpus, where_sql, with_vector=False)
+            params = [*where_params, query_text, limit]
+        rows = fetch_all(sql, params)
+        span.set_attribute("rag.result_count", len(rows))
+        return rows

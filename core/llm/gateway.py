@@ -154,7 +154,9 @@ class LLMGateway:
         """Embed texts via the gateway's `embed` route — a LOCAL, CPU-friendly nomic-embed model in
         its own container, so the RAG corpus never leaves the estate (the data-sovereignty story,
         live). Same auth + bounded-retry discipline as ``chat``; a plain ``.embeddings.create()`` so
-        OpenInference captures the span in Phoenix too. Returns one vector per input, order preserved.
+        OpenInference captures the span WHEREVER setup_tracing() ran — the app process and, since F22,
+        the MCP process too (the runtime query-embed path). The bootstrap embed in the standalone
+        `embedder` container is untraced by design. Returns one vector per input, order preserved.
         """
         if not texts:
             return []

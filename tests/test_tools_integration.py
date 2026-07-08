@@ -7,10 +7,13 @@ row-ids, the field mask, fuzzy match, lifecycle writes, and clean not-found hand
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 import pytest
 
 from core.auth.context import CallerContext
 from core.db.pool import fetch_all
+from domains.acme.sla_policy import evaluate_sla
 from domains.acme.tools.definitions import (
     _MAX_NOTE_LEN,
     add_issue_update,
@@ -75,6 +78,11 @@ def test_get_customer_profile_email_masked_for_sales_only():
     assert support_view.data["email"] == "ops@meridian-retail.example"
     # masking must not affect the grounded row-ids
     assert sales_view.row_ids == support_view.row_ids == {"customers": [1]}
+    # F10: the pre-mask has_contact_email flag is role-INDEPENDENT — sales sees the email masked to
+    # "***" yet the flag is still True (computed from the raw row before masking), so a downstream
+    # consumer never has to (wrongly) infer presence from the masked field.
+    assert sales_view.data["has_contact_email"] is True
+    assert support_view.data["has_contact_email"] is True
 
 
 # ---- get_open_issues ----
@@ -91,6 +99,18 @@ def test_get_open_issues_returns_only_open():
 
 def test_get_open_issues_unknown_customer_not_found():
     assert get_open_issues(SALES, "No Such Company").found is False
+
+
+def test_get_open_issues_resolves_a_typo_like_get_customer_profile():
+    # F17: get_open_issues resolves the customer name through the SAME shared resolver as
+    # get_customer_profile, so a typo yields the SAME existence answer (no contradiction where the
+    # profile fuzzy-hits but get_open_issues reports not-found).
+    typo = "Meridian Retail Groop"
+    prof = get_customer_profile(SALES, typo)
+    issues = get_open_issues(SALES, typo)
+    assert prof.found and prof.data["match_type"] == "fuzzy"
+    assert issues.found, "the same typo must resolve for get_open_issues too"
+    assert {i["id"] for i in issues.data["open_issues"]} == {101, 102}
 
 
 # ---- summarize_issue_history ----
@@ -154,6 +174,17 @@ def test_create_next_action_accepts_optional_due_at():
     new_id = r.row_ids["next_actions"][0]
     stored = fetch_all("SELECT due_at FROM next_actions WHERE id = %s", (new_id,))[0]["due_at"]
     assert stored is not None
+
+
+@pytest.mark.parametrize("bad", ["", "next Friday", "2026-13-01", "2026-02-30"])
+def test_create_next_action_rejects_malformed_due_at_before_writing(bad):
+    # F16: a malformed due_at is a clean found=False (actionable message) BEFORE any write — not an
+    # opaque ERROR from a rolled-back INSERT that gives the agent nothing to act on.
+    before = fetch_all("SELECT count(*) AS n FROM next_actions WHERE issue_id = 101")[0]["n"]
+    r = create_next_action(ADMIN, 101, "x", due_at=bad)
+    assert r.found is False and "due_at" in (r.error or ""), f"{bad!r} must be rejected"
+    after = fetch_all("SELECT count(*) AS n FROM next_actions WHERE issue_id = 101")[0]["n"]
+    assert after == before, "a rejected due_at must write nothing"
 
 
 # ---- list_next_actions (read, all roles) ----
@@ -230,6 +261,36 @@ def test_escalate_issue_sets_state_and_writes_one_note_idempotently():
 
 def test_escalate_issue_unknown_not_found():
     assert escalate_issue(SUPPORT, 999999, "x").found is False
+
+
+def test_escalate_issue_rejects_a_settled_issue():
+    # F6: you do not escalate a resolved/closed ticket. 105 is resolved + un-escalated in the seed;
+    # the guard is a clean found=False and writes nothing (no escalated_at, no note).
+    before = fetch_all("SELECT count(*) AS n FROM issue_updates WHERE issue_id = 105")[0]["n"]
+    r = escalate_issue(SUPPORT, 105, "should be rejected")
+    assert r.found is False and "resolved" in (r.error or "")
+    row = fetch_all("SELECT escalated_at FROM issues WHERE id = 105")[0]
+    assert row["escalated_at"] is None, "a rejected escalation must not stamp escalated_at"
+    after = fetch_all("SELECT count(*) AS n FROM issue_updates WHERE issue_id = 105")[0]["n"]
+    assert after == before, "a rejected escalation must not write a note"
+
+
+def test_escalation_anchor_prevents_sla_born_breach_cross_tool():
+    # F18 (escalate -> SLA cross-tool): issue 113 is a SEEDED escalated urgent issue — opened ~2d
+    # ago but escalated only ~12h ago. Its urgent SLA (24h) must measure from the escalation anchor
+    # (within), NOT opened_at (~48h, which would falsely read a born-breach the instant it escalated).
+    row = fetch_all("SELECT priority, opened_at, escalated_at FROM issues WHERE id = 113")[0]
+    assert row["priority"] == "urgent" and row["escalated_at"] is not None
+    now = datetime.now(timezone.utc)
+    anchored = evaluate_sla(
+        priority=row["priority"],
+        opened_at=row["opened_at"],
+        escalated_at=row["escalated_at"],
+        now=now,
+    )
+    born = evaluate_sla(priority=row["priority"], opened_at=row["opened_at"], now=now)
+    assert anchored["breached"] is False, "urgent SLA must measure from the escalation anchor"
+    assert born["breached"] is True, "measured from opened_at it WOULD (wrongly) read breached"
 
 
 # ---- add_issue_update (write) ----

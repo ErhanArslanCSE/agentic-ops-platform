@@ -11,8 +11,13 @@ customer-facing first-RESPONSE targets published in the FAQ. `sla_status` keys o
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any
+
+# The two datetime primitives live in ONE module now (F24) — imported here so both SLA surfaces and
+# the skills share the exact same coercion rule (no 4-copy drift).
+from domains.acme._timeutil import now_utc as _now
+from domains.acme._timeutil import to_dt as _to_dt
 
 # Priority -> internal resolution-time target in HOURS. urgent 24h · high 72h · medium 7d · low 14d.
 SLA_TARGETS: dict[str, int] = {
@@ -23,37 +28,33 @@ SLA_TARGETS: dict[str, int] = {
 }
 
 
-def _now() -> datetime:
-    return datetime.now(timezone.utc)
-
-
-def _to_dt(value: Any) -> datetime | None:
-    """Coerce a datetime or ISO-8601 string to an aware UTC datetime; None on anything else."""
-    if value is None:
-        return None
-    if isinstance(value, datetime):
-        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
-    if isinstance(value, str):
-        try:
-            dt = datetime.fromisoformat(value)
-        except ValueError:
-            return None
-        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
-    return None
-
-
-def evaluate_sla(*, priority: str, opened_at: Any, now: datetime | None = None) -> dict[str, Any]:
+def evaluate_sla(
+    *,
+    priority: str,
+    opened_at: Any,
+    escalated_at: Any = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
     """Pure SLA evaluation for one issue.
 
     Returns ``{priority, target_hours, age_hours, breached, remaining_hours}``. An unknown
     priority or an unparseable ``opened_at`` yields ``breached=False`` with null metrics (never a
     raise) — a signal the caller can surface rather than a crash. ``breached`` is strict
     (``age > target``), matching the seed-contract SLA fixtures.
+
+    SLA anchor (F18): an escalation raises priority to ``urgent`` and stamps ``escalated_at``. The
+    urgent clock therefore measures from ``COALESCE(escalated_at, opened_at)`` — escalating an aged
+    issue must NOT retroactively born-breach it against the 24h urgent target the instant it is
+    escalated. Non-urgent priorities always measure from ``opened_at``.
     """
     now = now or _now()
     target = SLA_TARGETS.get(priority)
-    opened = _to_dt(opened_at)
-    if target is None or opened is None:
+    anchor = _to_dt(opened_at)
+    if priority == "urgent":
+        escalated = _to_dt(escalated_at)
+        if escalated is not None:
+            anchor = escalated
+    if target is None or anchor is None:
         return {
             "priority": priority,
             "target_hours": target,
@@ -61,7 +62,7 @@ def evaluate_sla(*, priority: str, opened_at: Any, now: datetime | None = None) 
             "breached": False,
             "remaining_hours": None,
         }
-    age_hours = (now - opened).total_seconds() / 3600.0
+    age_hours = (now - anchor).total_seconds() / 3600.0
     return {
         "priority": priority,
         "target_hours": target,

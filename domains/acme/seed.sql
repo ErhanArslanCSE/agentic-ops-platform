@@ -29,10 +29,12 @@
 -- =====================================================================================
 -- CUSTOMERS (12 tenants; explicit ids for stable eval references)
 -- =====================================================================================
--- Rows 1-6 carry frozen created_at literals (deterministic onboarding history; times of day
---   scattered so they don't read as a synthetic 09:00-on-the-dot batch). Rows 7-12 use
---   now()-relative created_at so "recently onboarded / account tenure" stays truthful as the
---   clock moves. Downstream fixtures cite the ids (not the timestamps), which are stable.
+-- All customers carry FROZEN created_at literals (times of day scattered so they don't read as a
+--   synthetic 09:00-on-the-dot batch). Rows 7-11 each own a resolved-case precedent whose frozen
+--   opened_at is in the past, so their onboarding is dated BEFORE that oldest issue (F12: a
+--   now()-relative created_at would drift forward and eventually postdate the customer's own oldest
+--   ticket). Row 12 has only now()-relative open issues, so it stays a recent frozen onboard.
+--   Downstream fixtures cite the ids (not the timestamps), which are stable.
 -- Fuzzy-match / ambiguity fixtures:
 --   * Trigram pair A: 3 Cascade Industries / 4 Cascade Industrial (one-stem typo case)
 --   * Trigram pair B: 7 Halden Industries   / 8 Halden Imports     (shared token, diff second word)
@@ -51,12 +53,18 @@ INSERT INTO customers (id, name, email, segment, created_at) VALUES
   (4,  'Cascade Industrial',      'facilities@cascade-industrial.example', 'smb',        '2026-03-11T16:33:00Z'),
   (5,  'Brightpath Commerce',     'sre@brightpath.example',                'enterprise', '2026-05-02T08:26:00Z'),
   (6,  'Cedar Grove Media',       'support@cedargrove-media.example',      'smb',        '2026-05-19T15:09:00Z'),
-  (7,  'Halden Industries',       'logistics@halden-industries.example',   'enterprise', now() - interval '150 days'),
-  (8,  'Halden Imports',          'import-ops@halden-imports.example',      'smb',        now() - interval '95 days'),
-  (9,  'Voss Analytics',          'it-desk@voss-analytics.example',        'enterprise', now() - interval '60 days'),
-  (10, 'Ridgeline Manufacturing', 'it-security@ridgeline-mfg.example',     'enterprise', now() - interval '40 days'),
-  (11, 'Anvil Industries',        'ops@anvil-industries.example',          'enterprise', now() - interval '25 days'),
-  (12, 'Lumen Data Co',           'founders@lumendata.example',            'smb',        now() - interval '10 days')
+  -- FROZEN literals (F12): these customers each own a resolved-case precedent whose (frozen)
+  -- opened_at is in the past, so their onboarding MUST predate that oldest issue. A now()-relative
+  -- created_at drifts forward as the demo clock advances and eventually postdates the resolved
+  -- issue (a customer "created" months after its own oldest ticket). Each literal below sits before
+  -- that customer's oldest issue; 12 (no resolved issue, only now()-relative open ones) stays a
+  -- recent frozen onboard. The seed-contract test asserts opened_at >= created_at for every issue.
+  (7,  'Halden Industries',       'logistics@halden-industries.example',   'enterprise', '2025-10-20T09:00:00Z'),
+  (8,  'Halden Imports',          'import-ops@halden-imports.example',      'smb',        '2026-03-05T10:00:00Z'),
+  (9,  'Voss Analytics',          'it-desk@voss-analytics.example',        'enterprise', '2026-02-18T11:00:00Z'),
+  (10, 'Ridgeline Manufacturing', 'it-security@ridgeline-mfg.example',     'enterprise', '2026-04-12T08:30:00Z'),
+  (11, 'Anvil Industries',        'ops@anvil-industries.example',          'enterprise', '2026-01-08T14:00:00Z'),
+  (12, 'Lumen Data Co',           'founders@lumendata.example',            'smb',        '2026-06-10T09:00:00Z')
 ON CONFLICT (id) DO NOTHING;
 
 -- =====================================================================================
@@ -399,12 +407,14 @@ INSERT INTO next_actions
   -- 5006 DONE on an ACTIVE issue (Meridian 102) — completed action co-existing with open ones. (clipped)
   (5006, 102, 'RCA doc for the reporting-API 500s -> Meridian stakeholders.',
          'done', now() - interval '11 days', now() - interval '10 days', 'nadia.okafor', 'admin', now() - interval '18 days'),
-  -- 5007 OPEN + future-due, short fuse on the recent Brightpath urgent (106).
+  -- 5007 OPEN + future-due, short fuse on the recent Brightpath urgent (106, opened ~6h ago).
+  --      created_at must be AFTER the parent opened (F19): 4h ago, not the old 1d-ago impossibility.
   (5007, 106, 'Coordinate a hotfix deploy window with Brightpath SRE for the intermittent checkout 500s and agree rollback criteria.',
-         'open', now() + interval '2 days', NULL, NULL, 'admin',        now() - interval '1 day'),
-  -- 5008 SECOND OPEN + OVERDUE (Cedar Grove 107), just-slipped — proves overdue is a real aggregate. (clipped)
+         'open', now() + interval '2 days', NULL, NULL, 'admin',        now() - interval '4 hours'),
+  -- 5008 SECOND OPEN + OVERDUE (Cedar Grove 107, opened ~1d ago), just-slipped — proves overdue is a
+  --      real aggregate. created_at 20h ago is AFTER the parent opened (F19: was 5d-ago, impossible).
   (5008, 107, 'Profile the large-account export, quantify the slow path, share optimisation plan -> Cedar Grove.',
-         'open', now() - interval '1 day',  NULL, NULL, 'nadia.okafor', now() - interval '5 days'),
+         'open', now() - interval '1 day',  NULL, NULL, 'nadia.okafor', now() - interval '20 hours'),
   -- 5009 *** THROWAWAY: RBAC WRITE-CELL TEST *** disposable OPEN row on demo issue 101.
   --      Flipped open->done to prove write-path RBAC (support_user DENIED, admin ALLOWED).
   (5009, 101, '[RBAC-TEST] Disposable action — safe to mark done. Used to prove write-path RBAC on update_next_action (support_user DENIED, admin ALLOWED).',

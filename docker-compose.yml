@@ -145,6 +145,13 @@ services:
       # guard stays ON; this just trusts the internal compose hostname. The host publish is
       # loopback-only (127.0.0.1); the real authorization boundary is the per-call JWT re-validation.
       MCP_ALLOWED_HOSTS: ${MCP_ALLOWED_HOSTS:-mcp}
+      # OTel traces -> Phoenix (OTLP/HTTP), SAME project as the app so the in-MCP embed, hybrid
+      # pgvector+FTS+RRF retrieval, and audit write are visible spans (F22) — distinguished within
+      # the shared project by service.name="mcp". Redaction runs in the export path. Unset => a
+      # no-op (Phoenix is strictly droppable; structured logs + latency + the audit trail remain).
+      PHOENIX_COLLECTOR_ENDPOINT: ${PHOENIX_COLLECTOR_ENDPOINT:-http://phoenix:6006}
+      # The named Phoenix project traces land in (not "default") — shared with the app process.
+      PHOENIX_PROJECT_NAME: ${PHOENIX_PROJECT_NAME:-agentic-ops-platform}
     command:
       ["uvicorn", "core.mcp.server:app", "--host", "0.0.0.0", "--port", "8001", "--reload"]
     volumes:
@@ -246,14 +253,18 @@ services:
   ollama:
     image: ollama/ollama:0.31.1
     entrypoint: ["/bin/sh", "-c"]
+    # EMBED_MODEL is the SINGLE knob (F1): the SAME value drives the pull here, the readiness grep
+    # below, AND the litellm `LITELLM_EMBED_MODEL` route — so pointing the gateway at a model this
+    # service never pulled can't silently guarantee an embed outage. Compose interpolates it from
+    # .env at parse time (default nomic-embed-text).
     command:
-      - "ollama serve & until ollama list >/dev/null 2>&1; do sleep 1; done; ollama pull nomic-embed-text; wait"
+      - "ollama serve & until ollama list >/dev/null 2>&1; do sleep 1; done; ollama pull ${EMBED_MODEL:-nomic-embed-text}; wait"
     volumes:
       - ollama_models:/root/.ollama
     ports:
       - "127.0.0.1:11434:11434"
     healthcheck:
-      test: ["CMD-SHELL", "ollama list | grep -q nomic-embed-text"]
+      test: ["CMD-SHELL", "ollama list | grep -q ${EMBED_MODEL:-nomic-embed-text}"]
       interval: 10s
       timeout: 5s
       retries: 40

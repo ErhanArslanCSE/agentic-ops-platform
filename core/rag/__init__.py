@@ -10,6 +10,7 @@ from core.rag.hybrid import (
     DEFAULT_LIMIT,
     DEFAULT_RRF_K,
     Corpus,
+    build_hybrid_sql,
     hybrid_search,
     to_vector_literal,
 )
@@ -19,6 +20,7 @@ __all__ = [
     "DEFAULT_LIMIT",
     "DEFAULT_RRF_K",
     "Corpus",
+    "build_hybrid_sql",
     "hybrid_search",
     "to_vector_literal",
 ]

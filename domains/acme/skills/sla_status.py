@@ -15,17 +15,14 @@ DB-resolved name).
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from typing import Any
 
 from core.auth.context import CallerContext
 from core.skills.base import Skill, ToolInvoker
 from core.tools.base import ToolResult, merge_row_ids
+from domains.acme._timeutil import now_utc as _now  # ONE shared clock (F24)
+from domains.acme.skills._common import resolve_customer_open_issues  # shared preamble (F23)
 from domains.acme.sla_policy import SLA_TARGETS, evaluate_sla
-
-
-def _now() -> datetime:
-    return datetime.now(timezone.utc)
 
 
 def _round1(value: float | None) -> float | None:
@@ -36,23 +33,14 @@ def sla_status(caller: CallerContext, invoke: ToolInvoker, customer_name: str) -
     now = _now()
     grounded: dict[str, list[int]] = {}
 
-    profile = invoke("get_customer_profile", {"customer_name": customer_name})
-    if not profile.found:
-        return ToolResult(
-            found=False, data={"customer": customer_name}, error="no matching customer"
-        )
-    merge_row_ids(grounded, profile.row_ids)
-    # Resolve identity ONCE (a fuzzy-matched typo would otherwise miss the exact-match-only
-    # get_open_issues and falsely report zero SLA exposure) — mirror escalation_summary.
-    resolved_name = (profile.data or {}).get("name") or customer_name
-
-    issues_result = invoke("get_open_issues", {"customer_name": resolved_name})
-    if not issues_result.found:
-        raise ValueError(
-            f"sla_status: resolved customer {resolved_name!r} not found by get_open_issues"
-        )
-    merge_row_ids(grounded, issues_result.row_ids)
-    open_issues = (issues_result.data or {}).get("open_issues", [])
+    # Shared preamble (F23): resolve the customer, apply the found=False early-return contract, take
+    # the DB-resolved name, fan out to get_open_issues, and merge grounding — identical to
+    # escalation_summary.
+    pre = resolve_customer_open_issues(invoke, customer_name, grounded)
+    if pre.not_found is not None:
+        return pre.not_found
+    resolved_name = pre.resolved_name
+    open_issues = pre.open_issues
 
     per_issue: list[dict[str, Any]] = []
     breached_ids: list[int] = []
@@ -65,7 +53,10 @@ def sla_status(caller: CallerContext, invoke: ToolInvoker, customer_name: str) -
         last_update_at = max(stamps) if stamps else None
 
         sla = evaluate_sla(
-            priority=issue.get("priority"), opened_at=issue.get("opened_at"), now=now
+            priority=issue.get("priority"),
+            opened_at=issue.get("opened_at"),
+            escalated_at=issue.get("escalated_at"),  # F18: urgent clock anchors to the escalation
+            now=now,
         )
         if sla["breached"]:
             breached_ids.append(issue["id"])
