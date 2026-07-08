@@ -24,7 +24,7 @@ pytestmark = pytest.mark.integration
 
 KC_URL = os.environ.get("KC_URL", "http://localhost:18080")
 MCP_URL = os.environ.get("MCP_URL", "http://localhost:18001/mcp")
-CUSTOMER = "Globex Corporation"
+CUSTOMER = "Meridian Retail Group"
 
 
 def _token(user: str) -> str:

@@ -29,31 +29,31 @@ ADMIN = CallerContext(user_id="admin", roles=frozenset({"admin"}))
 
 
 def test_get_customer_profile_exact():
-    r = get_customer_profile(SUPPORT, "Globex Corporation")
+    r = get_customer_profile(SUPPORT, "Meridian Retail Group")
     assert r.found and r.data["match_type"] == "exact"
     assert r.row_ids == {"customers": [1]}
 
 
 def test_get_customer_profile_fuzzy_typo():
     # A misspelled name must still resolve via the lexical trigram fallback.
-    r = get_customer_profile(SUPPORT, "Globex Corporaton")
+    r = get_customer_profile(SUPPORT, "Meridian Retail Groop")
     assert r.found and r.data["match_type"] == "fuzzy"
     assert r.row_ids == {"customers": [1]}
 
 
 def test_get_customer_profile_near_duplicate_resolves_to_best_match():
-    # "Umbrella Industries" vs "Umbrella Industrial" — a near-dup pair; the exact name wins.
-    r = get_customer_profile(SUPPORT, "Umbrella Industries")
+    # "Cascade Industries" vs "Cascade Industrial" — a near-dup pair; the exact name wins.
+    r = get_customer_profile(SUPPORT, "Cascade Industries")
     assert r.found and r.data["match_type"] == "exact"
     assert r.row_ids == {"customers": [3]}
 
 
 def test_get_customer_profile_ambiguous_fuzzy_is_reported_not_guessed():
-    # A bare "Umbrella" is a near-tie between the two Umbrella customers — reported as AMBIGUOUS,
+    # A bare "Cascade" is a near-tie between the two Cascade customers — reported as AMBIGUOUS,
     # not silently resolved to one (which could be the wrong company).
-    r = get_customer_profile(SUPPORT, "Umbrella")
+    r = get_customer_profile(SUPPORT, "Cascade")
     assert r.found is False and "ambiguous" in (r.error or "")
-    assert set(r.data.get("candidates", [])) == {"Umbrella Industries", "Umbrella Industrial"}
+    assert set(r.data.get("candidates", [])) == {"Cascade Industries", "Cascade Industrial"}
 
 
 def test_get_customer_profile_not_found_is_clean():
@@ -62,10 +62,10 @@ def test_get_customer_profile_not_found_is_clean():
 
 
 def test_get_customer_profile_email_masked_for_sales_only():
-    sales_view = get_customer_profile(SALES, "Globex Corporation")
-    support_view = get_customer_profile(SUPPORT, "Globex Corporation")
+    sales_view = get_customer_profile(SALES, "Meridian Retail Group")
+    support_view = get_customer_profile(SUPPORT, "Meridian Retail Group")
     assert sales_view.data["email"] == "***"
-    assert support_view.data["email"] == "ops@globex.example"
+    assert support_view.data["email"] == "ops@meridian-retail.example"
     # masking must not affect the grounded row-ids
     assert sales_view.row_ids == support_view.row_ids == {"customers": [1]}
 
@@ -74,10 +74,10 @@ def test_get_customer_profile_email_masked_for_sales_only():
 
 
 def test_get_open_issues_returns_only_open():
-    r = get_open_issues(SALES, "Globex Corporation")
+    r = get_open_issues(SALES, "Meridian Retail Group")
     assert r.found
     ids = {i["id"] for i in r.data["open_issues"]}
-    assert ids == {101, 102}  # 103 is pending, 105 is resolved -> excluded
+    assert ids == {101, 102}  # 103 & 122 pending, 139 resolved, 133 closed -> excluded
     assert set(r.row_ids["issues"]) == {101, 102}
     assert all(i["status"] == "open" for i in r.data["open_issues"])
 

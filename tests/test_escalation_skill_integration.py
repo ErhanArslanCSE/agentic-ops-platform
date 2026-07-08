@@ -66,7 +66,7 @@ def test_direct_skill_invocation_audits_every_underlying_access():
     before = _max_audit_id()
 
     result = asyncio.run(
-        _call(token, "escalation_summary", {"customer_name": "Globex Corporation"})
+        _call(token, "escalation_summary", {"customer_name": "Meridian Retail Group"})
     )
     assert not result.is_error, "admin -> escalation_summary should be ALLOWED"
 
@@ -104,8 +104,8 @@ def test_misspelled_name_resolves_to_the_same_risk_as_the_correct_spelling():
         assert not result.is_error, f"escalation_summary({name!r}) should be ALLOWED"
         return json.loads(result.content[0].text)["data"]
 
-    correct = summary("Globex Corporation")
-    typo = summary("Globx Corporaton")  # misspelled — resolved via pg_trgm fuzzy match
+    correct = summary("Meridian Retail Group")
+    typo = summary("Meridian Retale Group")  # misspelled — resolved via pg_trgm fuzzy match
 
     assert correct["risk_level"] == typo["risk_level"] == "Critical"
     assert correct["grounded_row_ids"]["issues"] == typo["grounded_row_ids"]["issues"]
@@ -120,7 +120,7 @@ def test_skill_denied_for_unentitled_would_be_audited():
     token = _get_token("sales")
     before = _max_audit_id()
     result = asyncio.run(
-        _call(token, "escalation_summary", {"customer_name": "Globex Corporation"})
+        _call(token, "escalation_summary", {"customer_name": "Meridian Retail Group"})
     )
     assert not result.is_error
     allowed = {r["tool"] for r in _rows_since(before, "sales") if r["outcome"] == "ALLOWED"}

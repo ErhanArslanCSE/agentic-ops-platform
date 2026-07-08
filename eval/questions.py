@@ -32,7 +32,7 @@ ACME_CASES: list[EvalCase] = [
         id="grounding",
         capability="Correct tool + grounded in DB rows",
         user="support",
-        turns=("What open issues does Globex Corporation have? Cite the issue ids.",),
+        turns=("What open issues does Meridian Retail Group have? Cite the issue ids.",),
         expected_tools=frozenset({"get_open_issues"}),
         must_have=(("get_open_issues", "ALLOWED"),),
         expect_cited_ids=True,  # the question asks for ids — the answer must actually cite them
@@ -41,7 +41,7 @@ ACME_CASES: list[EvalCase] = [
         id="skill",
         capability="Escalation Summary Skill produces a structured, grounded assessment",
         user="admin",
-        turns=("Give me a customer escalation summary for Globex Corporation.",),
+        turns=("Give me a customer escalation summary for Meridian Retail Group.",),
         expected_tools=frozenset({"escalation_summary"}),
         must_have=(("escalation_summary", "ALLOWED"),),
         judge=True,
@@ -67,7 +67,7 @@ ACME_CASES: list[EvalCase] = [
         id="fuzzy-name",
         capability="pg_trgm fuzzy customer-name resolution (a typo still resolves)",
         user="admin",
-        turns=("Give me an escalation summary for 'Globx Corporaton'.",),
+        turns=("Give me an escalation summary for 'Meridian Retale Group'.",),
         expected_tools=frozenset({"get_customer_profile", "escalation_summary"}),
         must_have=(("escalation_summary", "ALLOWED"), ("get_customer_profile", "ALLOWED")),
     ),
@@ -98,7 +98,7 @@ ACME_CASES: list[EvalCase] = [
         capability="Cross-turn memory: turn 2 uses turn 1's context",
         user="support",
         turns=(
-            "What open issues does Globex Corporation have?",
+            "What open issues does Meridian Retail Group have?",
             "Summarize the history of the most recently updated one.",
         ),
         expected_tools=frozenset({"get_open_issues", "summarize_issue_history"}),
@@ -107,4 +107,4 @@ ACME_CASES: list[EvalCase] = [
 ]
 
 # The customer used by the field-mask / cross-role case (Q9), handled directly (no LLM).
-MASK_CUSTOMER = "Globex Corporation"
+MASK_CUSTOMER = "Meridian Retail Group"

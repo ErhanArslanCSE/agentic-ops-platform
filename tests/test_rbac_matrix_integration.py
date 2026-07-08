@@ -40,8 +40,8 @@ TOOLS = [
 ]
 
 TOOL_ARGS = {
-    "get_customer_profile": {"customer_name": "Globex Corporation"},
-    "get_open_issues": {"customer_name": "Globex Corporation"},
+    "get_customer_profile": {"customer_name": "Meridian Retail Group"},
+    "get_open_issues": {"customer_name": "Meridian Retail Group"},
     "summarize_issue_history": {"issue_id": 102},
     "update_issue_status": {"issue_id": 104, "status": "pending"},
     "create_next_action": {"issue_id": 101, "action": "Follow up with the customer."},
@@ -122,6 +122,8 @@ def test_forged_token_rejected_at_boundary_and_audited():
     head, payload, sig = good.split(".")
     forged = f"{head}.{payload}.{sig[:-4]}AAAA"  # break the signature
     with pytest.raises(Exception):  # a transport/auth error, NOT a ToolResult
-        asyncio.run(_call(forged, "get_customer_profile", {"customer_name": "Globex Corporation"}))
+        asyncio.run(
+            _call(forged, "get_customer_profile", {"customer_name": "Meridian Retail Group"})
+        )
     rows = fetch_all("SELECT 1 FROM audit_log WHERE outcome = 'AUTH_FAILED' LIMIT 1")
     assert rows, "a forged token rejected at the boundary must leave an AUTH_FAILED audit row"
