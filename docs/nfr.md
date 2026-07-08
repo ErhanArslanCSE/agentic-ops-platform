@@ -98,10 +98,13 @@ not built (see *Production concerns*).
 **Boundary — stated precisely, not overclaimed.** In cloud mode, data goes to Google (Gemini, a US model
 vendor) and is **not** sovereign. In self-hosted mode, the LLM is any OpenAI-compatible endpoint the operator
 controls (on-prem, their own server, or their VPC) — genuinely sovereign, no third-party GPU. This build
-wires and exercises the cloud (Gemini) route live; the self-hosted route is the same code path pointed at a
-controlled endpoint via `OLLAMA_BASE_URL` — WIRED & READY (the route registers and resolves), but not
-provisioned here. The claim is deployment **portability** — the same code
-runs sovereign with one config line — not that a specific sovereign deployment is demonstrated here. See
+wires and exercises the cloud (Gemini) route live for **chat**; the self-hosted *chat* route is the same code
+path pointed at a controlled endpoint via `OLLAMA_BASE_URL` — WIRED & READY (the route registers and resolves),
+but not provisioned here. The **embedding** leg, by contrast, IS provisioned and exercised live: a self-hosted
+`nomic-embed-text` service runs in-stack and the governed RAG corpus is embedded locally at bootstrap, so that
+model surface is genuinely sovereign in this build (the embeddings never leave the estate). The claim is
+deployment **portability** — the same code runs sovereign with one config line — plus a live self-hosted
+embedding path, not that a specific sovereign *chat* deployment is demonstrated here. See
 [ADR-0004](adr/0004-provider-layer-gateway.md).
 
 **Provider operational caveats (cloud route).** The cloud model is pinned to
@@ -123,7 +126,20 @@ constraint plus a check, not a promise: the agent is given no knowledge source o
 eval *reports a faithfulness rate* — whether an answer actually cites its grounded row-ids, and whether a
 not-found answer invents none — rather than trusting the model to be honest.
 Calling it a "guarantee" to anyone would be an overclaim; "grounded by construction, verified by the eval" is
-the defensible statement. Semantic retrieval is deliberately not built ([ADR-0002](adr/0002-no-semantic-retrieval.md)).
+the defensible statement.
+
+**Retrieval stays under the same discipline.** Two knowledge surfaces are served by **governed semantic
+retrieval** — `search_knowledge` over the `kb_articles` corpus and `find_similar_cases` over resolved-case
+precedent — and neither loosens grounding. Both use hybrid dense (pgvector) + lexical (Postgres FTS) retrieval
+fused with RRF, and each stays governed the same way every other tool is: results are **cited exact rows**
+(`kb_article#N` / `issue#N`, never fuzzy chunks), **RBAC-filtered** (the KB `min_role` visibility filter gates
+both the returned bodies and the cited ids, so a hidden article leaks through neither), and **injection-fenced**
+(retrieved bodies are nonce-fenced by the loop — cite, don't obey). Embeddings are generated **locally** (a
+self-hosted `nomic-embed-text` service in-stack), so the corpus never leaves the estate; if the embed endpoint
+is unreachable, retrieval degrades cleanly to the lexical arm and still cites rows. Customer-**name** resolution
+deliberately stays **lexical trigram** (`pg_trgm`), not embeddings — an exact/tenant-safe class where a wrong
+match must never resolve to another tenant. This is the coherent retrieval strategy of
+[ADR-0002](adr/0002-retrieval-strategy.md).
 
 ## Latency
 

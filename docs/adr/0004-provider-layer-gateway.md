@@ -30,6 +30,16 @@ tension.
 - Provider switch is a configuration change, not a code change; adding a further provider is gateway config.
 - Token and cost are captured at one place (the gateway), the same way for every provider, which is also
   where observability reads cost from ([ADR-0005](0005-observability-stack.md)).
+- The gateway carries **embeddings too, not just chat.** A third route, `model_name: embed`, maps to a
+  **local** nomic-embed-text model in a dedicated in-stack `ollama` container, and `gateway.embed(texts)`
+  calls it through the same client, auth (master key), and bounded-retry discipline as `chat()`. It is a
+  plain `.embeddings.create()`, so OpenInference captures the embed call as its own span on the same
+  OTel→Phoenix path — embeddings are an observed LLM surface, not a blind spot. Unlike the self-hosted
+  *chat* route (wired, not provisioned here), this local *embed* model **is** provisioned in-stack and runs
+  live: it powers the governed RAG corpus/query embedding ([ADR-0002](0002-retrieval-strategy.md)) so the
+  retrieval data never leaves the estate. Honesty on the seam: `vector(768)` is pinned to this model, so an
+  embedding-model swap to a different dimension is a schema + re-embed change, not the one-line vendor swap
+  the cloud chat route is.
 - The `LLM_PROVIDER` flag *is* the data-residency control, and the claim around it is deliberately precise:
   in cloud mode, data goes to Google (Gemini, a US model vendor) and is **not** sovereign; in self-hosted
   mode, the LLM is an OpenAI-compatible endpoint the operator controls (on-prem / own server / VPC) —
@@ -49,5 +59,6 @@ tension.
 
 ---
 
-Related: [ADR-0001](0001-agent-loop-no-framework.md), [ADR-0003](0003-rbac-enforcement-point.md),
+Related: [ADR-0001](0001-agent-loop-no-framework.md), [ADR-0002](0002-retrieval-strategy.md) (the RAG
+path that uses the `embed` route), [ADR-0003](0003-rbac-enforcement-point.md),
 [ADR-0005](0005-observability-stack.md), [`../architecture.md`](../architecture.md) §6.

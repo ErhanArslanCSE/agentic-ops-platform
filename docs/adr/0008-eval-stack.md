@@ -30,8 +30,14 @@ Tier the eval by how deterministic each layer is:
 and owned — so a framework mostly adds a dependency whose headline feature we reject. **DeepEval** — its value
 is the LLM-judge, exactly the layer we deliberately keep non-gating, so adopting it to run the one part we
 leave informational reads like a checkbox, not the owned audit-oracle mechanism; the judge we keep is one
-temperature-0 call on our own LiteLLM gateway (cost-tracked, provider-consistent). **Ragas** — RAG-centric,
-and there is no retrieval layer here ([ADR-0002](0002-no-semantic-retrieval.md)). **LangSmith** — a hosted,
+temperature-0 call on our own LiteLLM gateway (cost-tracked, provider-consistent). **Ragas** — there IS a
+governed retrieval layer here ([ADR-0002](0002-retrieval-strategy.md)), but its faithfulness /
+context-recall metrics are LLM-judged and stochastic, i.e. exactly the layer we deliberately keep
+non-gating. The load-bearing faithfulness check for retrieval stays the same deterministic, owned mechanism
+as everywhere else: the answer must cite exact `row_ids`, and a fabricated `kb_article#N` (an id not in the
+set the tool actually returned) is caught by a dedicated matcher against the audit-oracle — not by a
+third-party stochastic scorer. Adopting Ragas would swap that portable, re-runnable, audit-anchored gate for
+a heavier LLM-judged stack in the one place we intentionally leave informational. **LangSmith** — a hosted,
 closed platform sending prompts/PII to a third party, at odds with the regulated-data and portability goals.
 **OpenLLMetry** — redundant on top of the OpenInference→OTel path ([ADR-0005](0005-observability-stack.md)).
 

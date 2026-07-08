@@ -24,16 +24,44 @@ enforcing who is allowed to do what — all recorded in the audit trail.
 
 ## Tools
 
-Four tools are the brief's minimum; a fifth is added so the middle role has a write path it actually
-exercises (without it, `support_user` would be behaviourally identical to `sales_user`).
+The brief's minimum is four tools. The platform ships **twelve leaf tools plus two reusable skills**, tiered
+across the three roles so each role is behaviourally distinct (per-customer reads for everyone; queue/SLA reads
+and issue writes for support+admin; the next-action lifecycle for admin only). The tiering is what makes the
+three roles real — without the queue/SLA and write tiers, `support_user` would be behaviourally identical to
+`sales_user`. Roles are listed here for orientation; the authoritative matrix and its acceptance check are in
+[Roles and access](#roles-and-access) below.
+
+**Per-customer reads** (all roles):
 
 | Tool | Capability | Acceptance check |
 |---|---|---|
-| `get_customer_profile(customer_name)` | Retrieve a customer's profile by name. | For a seeded customer, the agent selects this tool and the answer is grounded in the returned row (cites row-id). For an unknown name, it states not-found and invents nothing. |
-| `get_open_issues(customer)` | List a customer's open issues. | The agent selects this tool; the listed issues match the seeded open rows; nothing closed or fabricated appears. |
-| `summarize_issue_history(issue)` | Summarise one issue's history. | The agent selects this tool; the summary is grounded in the issue's `issue_updates` rows and cites them. |
-| `create_next_action(issue)` | Create a recommended next action for an issue. | Allowed for `admin` only; the created action is grounded in the issue. A non-admin attempt is denied (see the role matrix). |
-| `update_issue_status(issue_id, status)` | Update an issue's status (the support write path). `status` is validated against an allowed enum — arbitrary strings are rejected. | Allowed for `support_user` and `admin`; a `sales_user` attempt is denied. A valid status change is reflected in Postgres and audited; an invalid status value is rejected before any write. |
+| `get_customer_profile(customer_name)` | Retrieve a customer's profile by name (exact, then a lexical trigram fuzzy fallback for typos). | For a seeded customer, the agent selects this tool and the answer is grounded in the returned row (cites row-id). For an unknown name, it states not-found and invents nothing; a near-tie is reported as ambiguous. |
+| `get_open_issues(customer_name)` | List a customer's open issues. | The agent selects this tool; the listed issues match the seeded open rows; nothing closed or fabricated appears. |
+| `summarize_issue_history(issue_id)` | Return one issue plus its raw update history. | The agent selects this tool; the summary is grounded in the issue's `issue_updates` rows and cites them. |
+| `list_next_actions(issue_id)` | List an issue's next actions with lifecycle state and a derived `overdue` flag. | Returns each action's status/due date/completion with `overdue` computed (open AND `due_at` in the past); grounded to the cited action + issue ids. |
+| `search_knowledge(query)` | Hybrid (dense + FTS) search over the governed knowledge base. | Returns the most relevant articles with `kb_article#N` ids to cite, RBAC-filtered to what the caller's role may see; embeds locally and degrades to FTS if the embed endpoint is down. |
+| `find_similar_cases(issue_id)` | Find resolved/closed issues resembling a given issue, for precedent-grounded next actions. | Returns each precedent with a short resolution snippet and its `issue#N` id to cite; excludes the query issue and any non-resolved one. |
+
+**Queue / SLA reads** (support_user + admin):
+
+| Tool | Capability | Acceptance check |
+|---|---|---|
+| `get_queue_summary()` | Zero-arg operations wallboard: board-wide status counts plus the open queue's priority mix, escalated count, SLA-breach count, oldest open ticket, and category breakdown (the top-problem-areas KPI). | Allowed for `support_user`/`admin`; a `sales_user` attempt is **denied** (the read-tiering headline). Grounded to the counted open-issue ids. |
+
+**Issue writes** (support_user + admin):
+
+| Tool | Capability | Acceptance check |
+|---|---|---|
+| `update_issue_status(issue_id, status)` | Update an issue's status. `status` is validated against the enum label set and the allowed transitions — arbitrary strings and illegal moves are rejected. | Allowed for `support_user`/`admin`; a `sales_user` attempt is denied. A valid change is reflected in Postgres and audited; an invalid value is rejected before any write. |
+| `add_issue_update(issue_id, note)` | Append a free-text update note to an issue, stamped with the acting user (server-side length cap). | Allowed for `support_user`/`admin`; a `sales_user` attempt is denied. The note is inserted and grounded to the new `issue_updates` id. |
+| `escalate_issue(issue_id, reason)` | Escalate an issue: set `escalated_at` once, raise priority to `urgent` if lower, and write an escalation note **only on the first escalation** (idempotent). | Allowed for `support_user`/`admin`; a `sales_user` attempt is denied. A repeat call is a clean no-op — no duplicate note, no moved timestamp. |
+
+**Next-action lifecycle** (admin only):
+
+| Tool | Capability | Acceptance check |
+|---|---|---|
+| `create_next_action(issue_id, action, due_at?)` | Create a recommended next action on an issue, with an optional target date. | Allowed for `admin` only; the created action is grounded in the issue. A non-admin attempt is denied. |
+| `complete_next_action(action_id)` | Mark a next action done, stamping the completer and time (idempotent). | Allowed for `admin` only; `support_user`/`sales_user` are denied. Completing an already-done action is a clean no-op. |
 
 Tool selection must be **reasoned by the agent from the tools available**, not hard-coded routing — the eval
 asserts the correct tool(s) were chosen for each question by reading the audit rows, not by inspecting a
@@ -44,11 +72,19 @@ routing table.
 Three real Keycloak roles, enforced server-side at the tool boundary
 ([ADR-0003](adr/0003-rbac-enforcement-point.md)) — never by prompt.
 
-| Capability | `sales_user` | `support_user` | `admin` |
-|---|---|---|---|
-| Read customer / issue data | allow | allow | allow |
-| Update an issue's status (`update_issue_status`) | **deny** | allow | allow |
-| Create a next action (`create_next_action`) | **deny** | **deny** | allow |
+Access is **tiered**, not a flat product of roles × tools. The four tiers:
+
+| Tier (capability) | Tools / skills | `sales_user` | `support_user` | `admin` |
+|---|---|---|---|---|
+| Per-customer reads | `get_customer_profile`, `get_open_issues`, `summarize_issue_history`, `list_next_actions`, `search_knowledge`, `find_similar_cases`, `escalation_summary` (skill) | allow | allow | allow |
+| Queue / SLA reads | `get_queue_summary`, `sla_status` (skill) | **deny** | allow | allow |
+| Issue writes | `update_issue_status`, `add_issue_update`, `escalate_issue` | **deny** | allow | allow |
+| Next-action lifecycle | `create_next_action`, `complete_next_action` | **deny** | **deny** | allow |
+
+The tiering is what makes the three roles behaviourally distinct: `sales_user` = per-customer reads only;
+`support_user` adds queue/SLA reads and issue writes but **not** the next-action lifecycle; `admin` = full. The
+eval shows at least one support-allow / admin-allow / sales-deny (queue) and one support-deny
+(`complete_next_action`) so all three tiers are visibly separated.
 
 **Acceptance check (the load-bearing one).** For each cell, the eval drives the request as that role and
 asserts the outcome **against the append-only audit table** ([ADR-0007](adr/0007-audit-trail.md)): an allowed
@@ -56,10 +92,14 @@ call writes an `ALLOWED` row; a denied call writes a `DENIED` row and performs *
 agent surfaces the authorization error rather than fabricating success. A prompt-only attempt to bypass a
 denial must still produce a `DENIED` row.
 
-## The reusable Skill — Customer Escalation Summary
+## The reusable Skills
 
-A structured, repeatable workflow (gather → assess risk → recommend → identify gaps), distinct from a
-one-off prompt call.
+A Skill is a structured, repeatable multi-step workflow, distinct from a one-off prompt call. Two ship, and
+they sit in different role tiers so the skills mechanism is itself exercised across the RBAC boundary.
+
+### Customer Escalation Summary (`escalation_summary`, all roles)
+
+A workflow that gathers → assesses risk → recommends → identifies gaps.
 
 - **Input:** a customer, their open issues, and recent activity.
 - **Output:** an executive summary; a risk level (Low / Medium / High / Critical); a recommended next
@@ -69,6 +109,20 @@ one-off prompt call.
 workflow runs as a defined multi-step sequence (verifiable as a Skill, not a single prompt). The eval checks
 the structure and groundedness deterministically; summary *quality* is scored by an LLM judge that **informs
 but does not gate** ([ADR-0008](adr/0008-eval-stack.md)).
+
+### SLA Status (`sla_status`, support_user + admin)
+
+A per-customer workflow that resolves the customer, reads their open issues and history, and evaluates each
+against the shared SLA policy (`sla_policy.py`, the single source imported by both this skill and
+`get_queue_summary` so the two can never drift).
+
+- **Input:** a customer name.
+- **Output:** per-issue SLA state (first-response and resolution targets by priority, and whether each is
+  breached).
+
+**Acceptance check.** The skill is allowed for `support_user`/`admin` and denied for `sales_user`. It is
+**injection-immune by construction**: it reads only structured fields (priority, status, timestamps) and never
+the free-text note or subject, so a poisoned update cannot steer it.
 
 ## Cross-cutting capabilities
 

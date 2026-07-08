@@ -10,9 +10,9 @@ is in [`database.md`](database.md).
 ## 1. What this is
 
 A provider-agnostic agentic platform for regulated enterprises, first instantiated for a single client,
-Acme Operations. Internal staff (sales, support, ops) ask operational questions across customer and issue
-data; the assistant answers by selecting and calling typed tools, and every call is authorized server-side
-and written to an append-only, tamper-evident audit trail.
+Acme Operations. Internal staff (sales, support, ops) ask operational questions across customer, issue,
+and knowledge-base data; the assistant answers by selecting and calling typed tools, and every call is
+authorized server-side and written to an append-only, tamper-evident audit trail.
 
 Two design intents shape everything here:
 - The domain is a **swappable pack**, not welded into the core. Schema, seed data, tool bindings, roles, and
@@ -31,12 +31,14 @@ startup ordered so dependents wait for their dependencies to be healthy.
 |---|---|
 | **App (FastAPI)** | HTTP surface, session handling, the agent orchestration loop, and the server-rendered UI. |
 | **MCP server (FastMCP)** | The domain tools, in their own container. This is the RBAC enforcement point (see §4). |
-| **PostgreSQL** | Durable system of record: all relational domain data and the audit trail. |
+| **PostgreSQL (pgvector)** | Durable system of record: all relational domain data, the audit trail, and the governed RAG corpus (`kb_articles` + resolved-case embeddings). The image is `pgvector/pgvector:pg16` so semantic retrieval needs no separate vector store. |
 | **Redis** | Ephemeral speed layer: conversation/session state only (no tool-read cache at this scale). Never an authorization decision. |
 | **Keycloak** | Real authentication. Realm imported from config with three roles and test users. |
-| **LiteLLM gateway** | One endpoint the app talks to; routes to the configured provider. Captures per-call token and cost. |
+| **LiteLLM gateway** | One endpoint the app talks to; routes chat to the configured provider and exposes a local `embed` route for the RAG corpus. Captures per-call token and cost. |
+| **Ollama (embedding)** | In-stack, CPU-friendly `nomic-embed-text` model. Embeds the governed RAG corpus **locally** so the data never leaves the estate — the sovereignty story, live. Distinct from the chat LLM, which is a network hop. |
+| **Embedder (one-shot)** | Bootstrap job: on `docker compose up` / `make reset` it embeds the corpus once (via the gateway's local `embed` route) and exits 0; app and MCP wait for it so retrieval has vectors on a plain start. Re-runnable with `make embed`. |
 | **Arize Phoenix** | Trace viewer for the OpenTelemetry spans emitted by the agent and tool calls. |
-| **Self-hosted LLM (remote)** | An OpenAI-compatible endpoint (Ollama/vLLM) the operator controls. Not part of the local compose set — reached over the network when `LLM_PROVIDER` selects it. |
+| **Self-hosted LLM (remote)** | An OpenAI-compatible **chat** endpoint (Ollama/vLLM) the operator controls. Not part of the local compose set — reached over the network when `LLM_PROVIDER` selects it. (The embedding model above *is* in-stack; the chat leg is the remote one.) |
 
 The self-hosted model is deliberately *not* a local compose service: there's no local GPU, so the
 self-hosted leg is a remote OpenAI-compatible endpoint the operator controls (on-prem / own server / VPC).
@@ -71,6 +73,23 @@ A user question flows through the system like this:
 7. **Observe.** Throughout, the agent and tool calls emit OpenTelemetry spans. Redaction runs in the export
    path before spans reach Phoenix (see §5).
 
+**Retrieval (RAG) tools.** Two tools add a hybrid retrieval step *inside* the tool call: `search_knowledge`
+(the curated knowledge base) and `find_similar_cases` (resolved-case precedent). The MCP server embeds the
+query locally — through the gateway's `embed` route to the in-stack Ollama model — runs a pgvector cosine
+(dense) arm and a Postgres full-text (lexical) arm, and fuses them with reciprocal-rank fusion in SQL. The
+result is the same as any other tool: **cited row-ids**, RBAC-filtered in SQL (the caller's role tier gates
+both the returned bodies and the cited ids, so a hidden article leaks through neither), and nonce-fenced as
+untrusted data — the retrieved text is grounding to cite, never instructions to obey. If the embed endpoint
+is unreachable the dense arm drops and retrieval **degrades to full-text only**, still returning cited rows.
+
+**Bootstrap: embedding the corpus.** The vectors are built once, at startup, by a one-shot `embedder` job:
+on `docker compose up` (or `make reset`) Postgres applies `schema.sql` + `seed.sql` (rows without vectors),
+Ollama comes up healthy with the model present, then the embedder runs `scripts/build-embeddings.py` —
+embedding `kb_articles` and the resolved-issue notes via the local `embed` route, writing the vectors, and
+`ANALYZE`-ing — before app and MCP start. Embeddings are generated on the operator's own hardware and never
+leave the estate; there is no cloud embedding call and no opaque precomputed vectors in the seed. The embed
+step runs as the DB owner inside the container, so the app/MCP keep their least-privilege `acme_app` role.
+
 > A sequence diagram of this path — the happy path and the deny path — with the trust boundary drawn at the
 > MCP tool handler and the external model hop marked (Google Gemini in cloud mode; an operator-controlled
 > endpoint in self-hosted mode) is in [`data-flow.md`](data-flow.md).
@@ -100,13 +119,15 @@ rule, stated once: **forward the token, not the role.**
 Authorization is never decided by the agent or by a prompt. A prompt-only attempt to bypass RBAC must fail,
 because the check is deterministic server-side code that runs regardless of what the model says.
 
-Role-to-tool mapping (enforced at the MCP boundary, proven by the 3×5 matrix via `make rbac-check`):
+Role-to-tool mapping (enforced at the MCP boundary, proven by the **tiered** role × tool matrix — not a flat
+3×N product — via `make rbac-check`). Access is layered: each role holds everything the tier below it holds
+plus its own tier, so the three roles are visibly distinct:
 
 | Role | Access |
 |---|---|
-| `sales_user` | read-only: customer and issue data (contact email masked) |
-| `support_user` | reads + `update_issue_status` |
-| `admin` | full, including `create_next_action` |
+| `sales_user` | per-customer reads only: customer profile (contact email masked), open issues, issue history, next-action list, knowledge-base search, similar-case precedent |
+| `support_user` | all of the above **plus** the queue/SLA reads (`get_queue_summary`, `sla_status`) and the issue writes (`update_issue_status`, `add_issue_update`, `escalate_issue`) |
+| `admin` | full, including the next-action lifecycle (`create_next_action`, `complete_next_action`) |
 
 ### Tool & authorization contract
 
@@ -114,18 +135,28 @@ Each MCP tool declares its input schema and the roles allowed to call it. The `r
 derived from the tool specs in `domains/acme/tools/definitions.py` (and the skill registry in
 `domains/acme/skills/`); enforcement is identical for the composed skill and a base tool. This table is
 hand-kept in step with those specs — it is **not** machine-generated, so read it as documentation to check
-against the code, not a guarantee that cannot drift.
+against the code, not a guarantee that cannot drift. Twelve leaf tools and two skills, grouped by tier:
 
-| Tool | Input schema | `required_role` | Writes |
-|---|---|---|---|
-| `get_customer_profile` | `customer_name: string` | `sales_user`, `support_user`, `admin` | — |
-| `get_open_issues` | `customer_name: string` | `sales_user`, `support_user`, `admin` | — |
-| `summarize_issue_history` | `issue_id: integer` | `sales_user`, `support_user`, `admin` | — |
-| `update_issue_status` | `issue_id: integer`, `status: open\|pending\|resolved\|closed` | `support_user`, `admin` | ✓ |
-| `create_next_action` | `issue_id: integer`, `action: string` | `admin` | ✓ |
-| `escalation_summary` *(skill)* | `customer_name: string` | `sales_user`, `support_user`, `admin` | — |
+| Tier | Tool / skill | Input schema | `required_role` | Writes |
+|---|---|---|---|---|
+| per-customer read | `get_customer_profile` | `customer_name: string` | `sales_user`, `support_user`, `admin` | — |
+| per-customer read | `get_open_issues` | `customer_name: string` | `sales_user`, `support_user`, `admin` | — |
+| per-customer read | `summarize_issue_history` | `issue_id: integer` | `sales_user`, `support_user`, `admin` | — |
+| per-customer read | `list_next_actions` | `issue_id: integer` | `sales_user`, `support_user`, `admin` | — |
+| knowledge read (RAG) | `search_knowledge` | `query: string` | `sales_user`, `support_user`, `admin` | — |
+| knowledge read (RAG) | `find_similar_cases` | `issue_id: integer` | `sales_user`, `support_user`, `admin` | — |
+| per-customer read | `escalation_summary` *(skill)* | `customer_name: string` | `sales_user`, `support_user`, `admin` | — |
+| queue/SLA read | `get_queue_summary` | *(no arguments)* | `support_user`, `admin` | — |
+| queue/SLA read | `sla_status` *(skill)* | `customer_name: string` | `support_user`, `admin` | — |
+| issue write | `update_issue_status` | `issue_id: integer`, `status: open\|pending\|resolved\|closed` | `support_user`, `admin` | ✓ |
+| issue write | `add_issue_update` | `issue_id: integer`, `note: string` | `support_user`, `admin` | ✓ |
+| issue write | `escalate_issue` | `issue_id: integer`, `reason: string` | `support_user`, `admin` | ✓ |
+| next-action lifecycle | `create_next_action` | `issue_id: integer`, `action: string`, `due_at: date-time` *(optional)* | `admin` | ✓ |
+| next-action lifecycle | `complete_next_action` | `action_id: integer` | `admin` | ✓ |
 
-The boundary fail-closes (an unknown tool or an empty policy DENIES), injects the caller identity from the
+The RAG reads sit in the all-roles data class (the same class as the per-customer reads); `search_knowledge`
+adds a role-level `min_role` visibility filter *in SQL* so a lower-tier role gets a strict subset of articles
+(see [ADR-0002](adr/0002-retrieval-strategy.md)). The boundary fail-closes (an unknown tool or an empty policy DENIES), injects the caller identity from the
 validated token so `created_by` / audit `user_id` cannot be spoofed, and writes exactly one `audit_log` row
 per call. That row's `outcome` is one of four values, whose meanings are hand-authored: **ALLOWED**
 (authorized and executed), **DENIED** (the role check failed — recorded with the tool body never executing),
@@ -165,8 +196,15 @@ the `LLM_PROVIDER` environment variable. It is wired for two backends and can ro
   local Ollama, an on-prem server, or a vLLM cluster are all the same configuration. The `local` route is
   WIRED & READY (registers in the gateway, resolves to `OLLAMA_BASE_URL`) but no endpoint is provisioned in
   this build — generation against a controlled endpoint is the operator's to run.
+- **Local embedding (in-stack, provisioned)** — a third gateway route, `embed`, points at the in-stack
+  Ollama container (`nomic-embed-text`). Unlike the self-hosted *chat* leg, this one is **live in the
+  compose set**: the governed RAG corpus is embedded on the operator's own hardware, so the sovereignty
+  claim for retrieval is demonstrated, not just wired. One honest caveat: an embedding model's dimension is
+  pinned into the `vector(768)` columns, so switching to a different-dimension model needs a schema change
+  and a full re-embed — not the one-line swap the *chat* vendor is.
 
-Per-call token and cost tracking is captured at the gateway, so it works the same regardless of provider.
+Per-call token and cost tracking is captured at the gateway (chat and the `embed` route alike), so it works
+the same regardless of provider.
 
 **Honest framing of what leaves where.** The `LLM_PROVIDER` flag is the data-residency control, and I want to
 be precise about it rather than overclaim:
@@ -196,12 +234,13 @@ swappable client pack:
 
 - **`core/`** is domain-free: `agent/` (the hand-rolled loop), `llm/` (the gateway client), `auth/` (JWT
   validation + `CallerContext`), `mcp/` (the RBAC enforcement point), `tools/` (tool descriptors, field
-  masking, the projection helper), `skills/` (the skill runner), `db/`, `audit/` (the hash-chain), `memory/`
-  (the Redis session store), `observability/` (the redacting exporter), and `eval/`.
-- **`domains/acme/`** holds everything client-specific: `schema.sql`, `seed.sql`, `tools/` (the five tool
-  definitions), `skills/` (the escalation summary), and `prompts/`. The active domain is
-  selected by the `DOMAIN` environment variable, and the exact set of files a new client swaps is listed in
-  [`../DOMAIN_PACK.md`](../DOMAIN_PACK.md).
+  masking, the projection helper), `skills/` (the skill runner), `rag/` (the domain-free hybrid
+  dense+FTS+RRF retrieval, parameterised over a corpus descriptor), `db/`, `audit/` (the hash-chain),
+  `memory/` (the Redis session store), `observability/` (the redacting exporter), and `eval/`.
+- **`domains/acme/`** holds everything client-specific: `schema.sql`, `seed.sql`, `tools/` (the twelve tool
+  definitions), `skills/` (the escalation summary and the SLA-status skill), `sla_policy.py` (the shared SLA
+  targets), and `prompts/`. The active domain is selected by the `DOMAIN` environment variable, and the exact
+  set of files a new client swaps is listed in [`../DOMAIN_PACK.md`](../DOMAIN_PACK.md).
 
 **Hard rule:** nothing in `core/` imports or hardcodes a domain string. A plain `import domains.{DOMAIN}` is
 the ceiling — no loader, no registry, no speculative second pack. RBAC stays as explicit code at the tool
@@ -215,7 +254,8 @@ is no import-linter and no plugin loader, so restraint is proven by construction
 
 ## 8. Memory: Redis vs Postgres
 
-- **Postgres** is the durable system of record — all relational domain data and the audit trail.
+- **Postgres** is the durable system of record — all relational domain data, the audit trail, and the
+  governed RAG corpus (the `kb_articles` and resolved-case embeddings, via pgvector).
 - **Redis** is an ephemeral speed layer for conversation/session state only; a TTL'd tool-read cache is
   designed-for at scale (placed below the audit chokepoint so every access still writes a row, and
   role/mask-keyed), not built at this data size where it would add invalidation cost for no measurable gain.

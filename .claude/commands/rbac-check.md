@@ -9,8 +9,10 @@ rows it produced, so RBAC behaviour is proven by the audit table rather than
 asserted.
 
 This is wired up (step 08). It runs `make rbac-check`, which drives the full
-3-role × 5-tool matrix through the **live MCP server** with real Keycloak tokens
-(`tests/test_rbac_matrix_integration.py`) and then prints the `audit_log` rows —
+tiered 3-role × 12-tool matrix (a tiered ALLOW/DENY matrix across the leaf
+tools, NOT a flat 3×N product) through the **live MCP server** with real
+Keycloak tokens (`tests/test_rbac_matrix_integration.py`) and then prints the
+`audit_log` rows —
 caller, role, tool, outcome (including `DENIED` and `AUTH_FAILED`), grounded
 row-ids, latency — as the evidence.
 
@@ -21,5 +23,6 @@ Steps:
    `KC_URL=http://localhost:18080 MCP_URL=http://localhost:18001/mcp APP_DATABASE_URL=postgresql://acme_app:acme_app-dev-throwaway@localhost:15432/acme make rbac-check`.
 2. Otherwise just run `make rbac-check` (standard-port defaults).
 
-Report the pytest result (all 15 cells + the deny-no-execute and forged-token
-checks) and the printed audit rows. Do not fabricate rows — show the real output.
+Report the pytest result (all 36 role×tool cells + the deny-no-execute and
+forged-token checks) and the printed audit rows. Do not fabricate rows — show
+the real output.

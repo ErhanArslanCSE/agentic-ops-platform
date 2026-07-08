@@ -386,7 +386,7 @@ ts-forgery break, audit rows show sub/user_name split.
 
 **Decisions & evaluation.** The honesty of the audit boundary is the whole thesis, so I owned the framing
 myself: I will say "tamper-evident, append-only for the app role" and I will *not* say "tamper-proof",
-because a privileged DB owner can rewrite the tail and I'd rather name that limit than have a panel find it.
+because a privileged DB owner can rewrite the tail and I'd rather name that limit than have a reviewer find it.
 I confirmed the fix for the real identity risk — keying session and audit attribution on the immutable `sub`
 rather than the changeable `preferred_username`, so a renamed user can't detach from their own trail — and I
 confirmed the chain still can't stop a DB owner (that needs the external anchor), which stays a documented
@@ -691,3 +691,65 @@ stayed green because no unit test exercises that runtime path — it was caught 
 import probe, not by reading the diff. Fix: re-add each import after the usages existed, and confirm by
 running that all three modules import and the name resolves. (The takeaway I keep from this and its step-09
 twin: after any refactor, the real check is running the path, not a green unit run on a path no test covers.)
+
+## 2026-07-08 — Domain-pack expansion: tiered tools, SLA skill, governed retrieval
+
+**Delegated.** Building out the Acme domain pack from the vertical-slice five tools to the full operational
+set, each landed atomically with its four pinned surfaces (the tool's `required_roles`, the
+policy-conformance pin, the live integration matrix, and the count strings). Leaf tools: added
+`list_next_actions` + `complete_next_action` (the next-action lifecycle), `escalate_issue`,
+`add_issue_update`, and the zero-arg `get_queue_summary` wallboard — twelve leaf tools now, with
+`create_next_action` extended to take an optional `due_at`. A second Skill, `sla_status` (per-customer,
+support+admin), built on the same injection-immune template as the escalation summary (reads only
+priority/status/timestamps via a shared `sla_policy.py`, never a free-text column). The schema grew to match:
+`issues.escalated_at`, an `issue_category` enum + `issues.category`, the `next_actions` open→done lifecycle
+columns, and a new `kb_articles` table — all in `schema.sql` as the single clean source, applied only via
+`make reset` (no `ALTER` patch mirrors; the stack is built from scratch and reset often). Column-scoped GRANTs
+were widened only to exactly what the new write tools touch (`next_actions` UPDATE, `issue_updates` INSERT,
+`kb_articles` SELECT), and the app role is deliberately kept OFF `issues.embedding` — the owner writes the
+corpus, the app only reads it.
+
+The larger piece was the **governed retrieval layer**: `search_knowledge` over the curated KB and
+`find_similar_cases` over the resolved-case precedent bed, both hybrid (dense pgvector + Postgres FTS, fused
+with RRF in `core/rag/`). Embeddings are generated LOCALLY — a small `ollama` service (nomic-embed-text,
+CPU-friendly) plus a one-shot `embedder` service embeds the corpus at bootstrap through the gateway's new
+local `embed` route, so the data never leaves the estate; the image swapped to `pgvector/pgvector:pg16`. This
+is one coherent retrieval strategy, not retrieval bolted on: lexical trigram (`pg_trgm`) still does
+customer-NAME resolution because it is exact and tenant-safe for short strings, and governed RAG serves the
+KB and resolved-case knowledge surfaces where semantic recall actually earns its keep.
+
+**Decisions & evaluation.** The two surfaces I own hardest here are the RBAC tiering and the corpus
+visibility. The matrix is now genuinely **tiered**, not a flat 3×N: per-customer reads (incl.
+`list_next_actions`, `search_knowledge`, `find_similar_cases`) are all-role; queue/SLA reads
+(`get_queue_summary`, `sla_status`) are support+admin; issue writes (`update_issue_status`,
+`add_issue_update`, `escalate_issue`) are support+admin; and the next-action lifecycle
+(`create`/`complete`) is admin-only — so the three roles are visibly distinct behaviours, not three names on
+the same access. I insisted the integration matrix prove that with real DENY cells (sales→`get_queue_summary`,
+support→`complete_next_action`), because a tier you can't see denied isn't a tier. On the corpus: I kept KB
+visibility **role-level, not record-level**, so it stays consistent with the security invariant I'd already
+committed to — `kb_articles.min_role` gates whole articles by role tier, enforced in SQL over BOTH the
+returned body AND the cited id, and I reaffirmed exactly that in SECURITY.md rather than quietly opening a
+record-level exception. The write tools reuse the identity-stamping and idempotency patterns from step 07/08
+unchanged — `escalate_issue` writes its note ONLY on the null→set transition and `complete_next_action` is a
+clean no-op when already done, so a re-run (or a retried tool call) can't duplicate a note or move a
+timestamp. And I held the "no cloud for embeddings" line deliberately: the sovereignty story is stronger when
+the corpus is embedded live inside the estate, so the answer was a real local embedding service, not opaque
+precomputed vectors in the seed.
+
+The retrieval layer is also the first place the platform feeds corpus free-text back to the model by design,
+so I checked the containment rests on the same structural controls, not a new content filter: retrieved bodies
+inherit the loop's per-turn nonce-fencing (cite, don't obey) generically, answers cite exact `kb_article#N` /
+`issue#N` ids, and the dense arm degrades cleanly to FTS-only if the embed endpoint is down (so a clean clone
+still returns cited rows). The eval grew to 22 cases covering the new tiers, the RAG citation paths, and a
+KB-injection containment case.
+
+**Hallucinations or errors caught.** The trap I designed against up front is the one that matters most for
+retrieval: a role-visibility filter that gates the returned *bodies* but forgets the *row_ids* would leak a
+hidden article's id through the grounding metadata even while masking its text — the same class of back-door
+leak as the email-mask-through-row_ids one from step 07. I made the visibility predicate gate both the bodies
+and the cited ids in the one SQL filter, and pinned it so a lower-visibility role provably gets a strict
+subset. The other live-only catch was the RRF/ORDER BY SQL: value-binding covers query params but NOT
+identifier interpolation (the one un-enforced injection gap in `core/db/pool.py`), so the fusion query keeps
+its rank columns and ORDER BY as a fixed allowlist and binds the query vector as a text `%s::vector` cast — a
+human read that SQL specifically for identifier injection rather than trusting the parameterised-by-default
+habit that holds everywhere else.

@@ -34,6 +34,10 @@ sequenceDiagram
     else token valid
         MCP->>MCP: derive roles from the token; is role in required_roles?
         alt authorized
+            opt retrieval tool (search_knowledge / find_similar_cases)
+                MCP->>GW: embed query (local `embed` route → in-stack Ollama)
+                Note right of MCP: dense (pgvector) + FTS arms, fused by RRF in SQL;<br/>RBAC-filtered; degrades to FTS-only if embed is down
+            end
             MCP->>PG: parameterised SQL (read / write)
             MCP->>PG: INSERT audit row (outcome = ALLOWED · grounded_row_ids · latency)
             MCP-->>App: tool result (row-ids)
@@ -77,3 +81,32 @@ runs at all. Two things are load-bearing here:
 
 Authorization is never decided by the model or by a prompt: the check is deterministic server-side code that
 runs regardless of what the model says, so a prompt-only bypass attempt simply produces a `DENIED` row.
+
+## Retrieval (RAG) tools — the same path, plus a local embed hop
+
+Two tools — `search_knowledge` (the curated knowledge base) and `find_similar_cases` (resolved-case
+precedent) — run a hybrid retrieval step *inside* the authorized branch above, after RBAC and before the
+audit row. The MCP server embeds the query **locally** through the gateway's `embed` route (the in-stack
+`nomic-embed-text` model), then runs a pgvector cosine arm and a Postgres full-text arm and fuses them with
+reciprocal-rank fusion in SQL. Three properties keep it inside the same trust model as every other tool:
+
+- **RBAC-filtered in SQL.** `search_knowledge` applies the caller's role tier as a `min_role` filter that
+  gates both the returned bodies *and* the cited ids, so a lower-tier role gets a strict subset — a hidden
+  article can leak through neither the answer nor grounding. `find_similar_cases` is scoped to resolved/closed
+  issues (already all-role readable) and excludes the query issue.
+- **Cited, not fabricated.** The tool returns exact `row_ids` (`kb_articles` / `issues`); the model cites
+  `kb_article#N` / `issue#N` and cannot invent a source.
+- **Cite, don't obey.** Retrieved bodies are untrusted free text, nonce-delimited by the loop exactly like an
+  issue note — grounding to cite, never instructions to follow. If the embed endpoint is unreachable the
+  dense arm drops and retrieval **degrades to full-text only**, still returning cited rows.
+
+## Bootstrap — embedding the corpus before the app serves
+
+Retrieval needs vectors, and they are built once at startup, not at query time. On `docker compose up` (or
+`make reset`): Postgres initdb applies `schema.sql` + `seed.sql` (rows without embeddings) → the `ollama`
+service comes up healthy with the model present → a one-shot `embedder` job runs `scripts/build-embeddings.py`
+(embedding `kb_articles` and the resolved-issue notes via the local `embed` route, writing the vectors, then
+`ANALYZE`) and exits 0 → only then do the app and MCP start, so a plain start yields a fully-embedded stack.
+The embed step runs as the DB **owner** inside the container; the app and MCP keep their least-privilege
+`acme_app` role (SELECT on the corpus, never write to the embedding columns). No cloud call, no manual step,
+no opaque precomputed vectors in the seed — the embeddings are generated on the operator's own hardware.

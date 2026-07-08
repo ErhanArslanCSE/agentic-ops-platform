@@ -49,7 +49,7 @@ verify-audit-chain: ## Verify the audit_log prev_hash chain is intact (content t
 	APP_DATABASE_URL="$${APP_DATABASE_URL:-postgresql://acme_app:acme_app-dev-throwaway@localhost:15432/acme}" \
 		uv run --frozen python scripts/verify-audit-chain.py
 
-rbac-check: ## Run the 3x5 RBAC matrix through the live MCP server + print the audit rows
+rbac-check: ## Run the tiered RBAC matrix (3 roles x 12 tools) through the live MCP server + print the audit rows
 	# Standard-port defaults; override the three URLs for a remapped host port (e.g. 18080/18001/15432).
 	APP_DATABASE_URL="$${APP_DATABASE_URL:-postgresql://acme_app:acme_app-dev-throwaway@localhost:15432/acme}" \
 	KC_URL="$${KC_URL:-http://localhost:18080}" MCP_URL="$${MCP_URL:-http://localhost:18001/mcp}" \

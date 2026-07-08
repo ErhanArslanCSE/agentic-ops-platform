@@ -23,7 +23,7 @@ tracked in the status docs.
 | ADR | Title | Status |
 |---|---|---|
 | [0001](0001-agent-loop-no-framework.md) | Agent orchestration: a hand-rolled tool loop, no agent framework | Accepted |
-| [0002](0002-no-semantic-retrieval.md) | No semantic-retrieval layer (RAG / vector / hybrid / rerank) | Accepted |
+| [0002](0002-retrieval-strategy.md) | Retrieval strategy: trigram for name resolution, governed RAG for the knowledge surfaces | Accepted |
 | [0003](0003-rbac-enforcement-point.md) | RBAC enforcement point: the MCP server re-validates the JWT | Accepted |
 | [0004](0004-provider-layer-gateway.md) | Provider layer: a LiteLLM gateway in front of the hand-rolled loop | Accepted |
 | [0005](0005-observability-stack.md) | Observability: OpenTelemetry → Phoenix, redaction in the export path | Accepted |

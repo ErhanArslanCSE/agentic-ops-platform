@@ -47,7 +47,14 @@ I'd rather state these exactly than have them read as overclaims:
 - **RBAC is ROLE-level, not record-level.** The role check gates *which tools* a caller may use; it does not
   restrict *which records* within a tool's scope — a `sales_user` can read any customer, not only assigned
   accounts. Adequate for a single-tenant internal-ops demo; record/tenant-level authorization (a per-row
-  owner/tenant predicate) is the trigger-documented upgrade.
+  owner/tenant predicate) is the trigger-documented upgrade. The knowledge-base search (`search_knowledge`)
+  stays on the *same* side of this line: each `kb_articles` row carries a `min_role` tier
+  (`sales_user < support_user < admin`) and the query filters `min_role = ANY(...)` **in SQL** to the tiers
+  the caller holds, gating BOTH the returned article body AND its cited id (a hidden article leaks through
+  neither grounding nor citation). That is ROLE-level visibility of whole articles — consistent with the
+  invariant above, an *extension* of it, not a record-level owner/tenant predicate. The resolved-case
+  precedent search (`find_similar_cases`) reads only resolved/closed issues, which are already all-role
+  readable, so it adds no data-level filter at all.
 - **Posture: containment over content-filtering.** The primary control against prompt injection is
   deterministic RBAC at the tool boundary plus treating tool output as untrusted data (nonce-delimited), NOT a
   content filter — declined on OWASP evidence. Full rationale + the threat model + the evidence-cited
