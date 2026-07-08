@@ -399,8 +399,9 @@ def _allowed_hosts() -> list[str]:
     localhost/127.0.0.1 by default — so an in-network `Host: mcp:8001` (the app reaching us over
     the compose network) is rejected with 421. We keep that protection ON and add ONLY the
     internal hostname(s) the app connects by (MCP_URL -> `Host: mcp:8001`, normalised to `mcp`).
-    This is safe because the MCP server is bound to the internal docker network and never
-    published to the host/internet — it is NOT a blanket `*` disable."""
+    The host publish is loopback-only (127.0.0.1) for host-based testing, not exposed to the
+    network/internet; and the real authorization boundary is the per-call JWT re-validation, not
+    this Host guard — this is NOT a blanket `*` disable."""
     raw = os.environ.get("MCP_ALLOWED_HOSTS", "mcp")
     return [h.strip() for h in raw.split(",") if h.strip()]
 

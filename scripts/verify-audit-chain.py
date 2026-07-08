@@ -27,7 +27,11 @@ def main() -> None:
     if ok:
         print(f"AUDIT CHAIN: intact ({len(rows)} rows).")
         sys.exit(0)
-    print(f"AUDIT CHAIN: BROKEN at row id={broken_id} — content tampering detected.")
+    print(
+        f"AUDIT CHAIN: BROKEN — row id={broken_id}'s prev_hash does not match the row before it. "
+        f"A content edit surfaces at the NEXT row's link, so the tampering is in row {broken_id} "
+        f"or its immediate predecessor."
+    )
     sys.exit(1)
 
 

@@ -31,7 +31,7 @@
             </li>
           {% endfor %}
         </ol>
-        <div class="ledger">↳ each call above wrote 1 append-only audit row ({{ result.tool_calls|length }} total)</div>
+        <div class="ledger">↳ each tool call above is authorized server-side and written to the append-only audit log — one row per governed access (a Skill call expands into one row per underlying access)</div>
       {% else %}
         <div class="grounded">no tool calls</div>
       {% endif %}
