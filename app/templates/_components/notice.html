@@ -1,0 +1,5 @@
+{# notice — NoticeData for found=False / ambiguous / soft-error / DENIED outcomes. The text is a
+   server-set, autoescaped string (never the raw tool error verbatim). No |safe. #}
+<div class="component notice notice-{{ c.data.level }}">
+  {% if c.data.level == "denied" %}✗ {% elif c.data.level == "error" %}✗ {% elif c.data.level == "ok" %}✓ {% else %}ℹ {% endif %}{{ c.data.text }}
+</div>

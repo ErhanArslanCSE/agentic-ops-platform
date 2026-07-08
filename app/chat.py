@@ -17,6 +17,7 @@ from functools import lru_cache
 from opentelemetry import trace as otel_trace
 from opentelemetry.trace import Status, StatusCode
 
+from app.presenter import build_components
 from core.agent.loop import run_turn
 from core.auth.context import CallerContext
 from core.llm.gateway import LLMGateway
@@ -86,6 +87,7 @@ async def run_chat(caller: CallerContext, token: str, message: str, session_id: 
                 "answer": _UNAVAILABLE,
                 "tool_calls": [],
                 "grounded_row_ids": {},
+                "components": [],
                 "provider": PROVIDER,
                 "latency_ms": int((time.monotonic() - start) * 1000),
                 "prompt_tokens": None,
@@ -104,6 +106,9 @@ async def run_chat(caller: CallerContext, token: str, message: str, session_id: 
             "answer": result.answer,
             "tool_calls": result.tool_trace,
             "grounded_row_ids": result.grounded_row_ids,
+            # UI-only: typed component descriptors for the presenter. `caller` (a validated
+            # CallerContext) is in scope, so the role-gate for action affordances is honest.
+            "components": build_components(result.tool_results, caller),
             "provider": PROVIDER,
             "latency_ms": int((time.monotonic() - start) * 1000),
             "prompt_tokens": result.prompt_tokens,

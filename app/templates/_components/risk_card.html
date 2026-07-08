@@ -1,0 +1,13 @@
+{# risk_card — RiskCardData from the deterministic Escalation Summary Skill. All fields are
+   structured (no DB free-text), rendered as TEXT under autoescape. No |safe. #}
+<div class="component risk-card">
+  <div class="c-title">Escalation summary</div>
+  <span class="risk-banner risk-{{ c.data.risk_level }}">⚠ Risk: {{ c.data.risk_level }}</span>
+  <div class="rec">{{ c.data.summary }}</div>
+  <div class="rec"><strong>Recommended:</strong> {{ c.data.recommended_action }}</div>
+  {% if c.data.missing_info %}
+    <ul class="missing">
+      {% for m in c.data.missing_info %}<li>{{ m }}</li>{% endfor %}
+    </ul>
+  {% endif %}
+</div>

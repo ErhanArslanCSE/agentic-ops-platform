@@ -1,0 +1,25 @@
+{# issue_table — renders IssueTableData named fields as TEXT under autoescape. No |safe. An
+   injected <script> in a subject renders inert (&lt;script&gt;), identical to the answer bubble. #}
+<div class="component issue-table">
+  <div class="c-title">Open issues · {{ c.data.customer }}</div>
+  {% if c.data.issues %}
+    <table>
+      <thead>
+        <tr><th>#</th><th>Subject</th><th>Status</th><th>Priority</th><th>Opened</th></tr>
+      </thead>
+      <tbody>
+        {% for row in c.data.issues %}
+          <tr>
+            <td><code>{{ row.id }}</code></td>
+            <td class="subject">{{ row.subject }}</td>
+            <td><span class="pill pill-{{ row.status }}">{{ row.status }}</span></td>
+            <td><span class="pill pill-{{ row.priority }}">{{ row.priority }}</span></td>
+            <td>{{ row.opened_at }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <div class="grounded">No open issues.</div>
+  {% endif %}
+</div>

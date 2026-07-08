@@ -5,6 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Acme Operations Assistant</title>
   <script src="/static/htmx.min.js"></script>
+  {# Same-origin defense-in-depth: htmx may only issue requests to this origin. LOAD-BEARING
+     INVARIANT: swapped fragments can execute scripts (vendored htmx ships allowScriptTags:true /
+     allowEval:true), so the ONLY reason a swapped answer/component is safe is that Jinja
+     autoescape is ON and |safe appears in no template — untrusted content can never form a live
+     <script>. Do not weaken either half. #}
+  <script>htmx.config.selfRequestsOnly = true;</script>
   <style>
     :root {
       color-scheme: light dark;
@@ -89,6 +95,30 @@
     .chip { font-family: var(--mono); font-size: .74rem; background: var(--surface); color: var(--accent);
       border: 1px solid var(--border); border-radius: .3rem; padding: .02rem .35rem; }
     .grounded { color: var(--muted); }
+
+    /* server-projected components (reuse the :root tokens + unicode glyphs; no new system) */
+    .components { margin-top: .6rem; display: flex; flex-direction: column; gap: .6rem; }
+    .component { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: .6rem .8rem; }
+    .component .c-title { font-size: .68rem; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); font-weight: 600; margin-bottom: .35rem; }
+    .issue-table table { border-collapse: collapse; width: 100%; font-size: .82rem; }
+    .issue-table th, .issue-table td { text-align: left; padding: .28rem .4rem; border-bottom: 1px solid var(--border); }
+    .issue-table th { font-size: .68rem; text-transform: uppercase; letter-spacing: .02em; color: var(--muted); }
+    .issue-table td.subject { max-width: 22rem; overflow-wrap: anywhere; }
+    .pill { display: inline-flex; align-items: center; padding: .04rem .45rem; border-radius: 999px; font-size: .68rem; font-weight: 600; text-transform: uppercase; border: 1px solid #8883; }
+    .pill-low, .pill-open, .pill-resolved { color: var(--allowed); background: var(--allowed-bg); }
+    .pill-medium, .pill-pending, .pill-high-pri { color: var(--warn); background: var(--warn-bg); }
+    .pill-high, .pill-critical, .pill-urgent, .pill-closed { color: var(--denied); background: var(--denied-bg); }
+    .risk-banner { display: inline-flex; align-items: center; gap: .3rem; padding: .12rem .55rem; border-radius: 999px; font-weight: 700; font-size: .78rem; border: 1px solid #8883; }
+    .risk-Low { color: var(--allowed); background: var(--allowed-bg); }
+    .risk-Medium { color: var(--warn); background: var(--warn-bg); }
+    .risk-High, .risk-Critical { color: var(--denied); background: var(--denied-bg); }
+    .risk-card .rec { margin: .45rem 0 .2rem; }
+    .risk-card ul.missing { margin: .2rem 0 0; padding-left: 1.1rem; color: var(--muted); font-size: .82rem; }
+    .notice { border-left: 3px solid var(--border); font-size: .85rem; }
+    .notice-ok { border-left-color: var(--allowed); }
+    .notice-info { border-left-color: var(--accent); }
+    .notice-denied, .notice-error { border-left-color: var(--denied); color: var(--denied); }
+    .canned-action { font-size: .8rem; margin-top: .2rem; }
 
     /* login card */
     .card { max-width: 420px; margin: 3rem auto; border: 1px solid var(--border); border-radius: .6rem;

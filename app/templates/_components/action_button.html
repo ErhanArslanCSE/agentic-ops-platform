@@ -1,0 +1,18 @@
+{# action_button — a governed affordance. It POSTs a SERVER-COMPOSED message (c.data.message,
+   bound via |tojson so single-quoted hx-vals is safe) to the EXISTING /ui/chat — the same
+   agent -> MCP -> tool boundary, one audit row. The tool name is NEVER in the form.
+   The role gate below is COSMETIC (hides a dead button); enforcement is authoritative at the
+   MCP boundary from the re-validated token. A forged POST by a non-entitled role is DENIED there
+   -> one DENIED audit row + no write + a 200 notice(denied) card. Never use |safe. #}
+{% set entitled = caller and (
+     (c.data.gate == "create" and "admin" in caller.roles)
+     or (c.data.gate == "update" and ("admin" in caller.roles or "support_user" in caller.roles))
+) %}
+{% if entitled %}
+  <div class="component">
+    <button type="button" class="canned-action"
+            hx-post="/ui/chat" hx-target="#log" hx-swap="beforeend" hx-indicator="#thinking"
+            hx-vals='{"message": {{ c.data.message|tojson }} }'
+            hx-include="[name='session_id']">{{ c.data.label }}</button>
+  </div>
+{% endif %}

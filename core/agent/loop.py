@@ -54,6 +54,10 @@ class AgentResult:
     answer: str
     grounded_row_ids: dict[str, list[int]] = field(default_factory=dict)
     tool_trace: list[dict[str, Any]] = field(default_factory=list)
+    # The typed tool payloads captured this turn (one entry per tool call), threaded READ-SIDE
+    # for the UI presenter to project into typed components. Separate from `tool_trace` (which
+    # stays the audit-facing outcome list); does not affect grounding, audit, or the answer.
+    tool_results: list[dict[str, Any]] = field(default_factory=list)
     soft_error: bool = False
     prompt_tokens: int | None = (
         None  # per-turn LLM token usage (in / out / total), surfaced in the UI
@@ -88,6 +92,19 @@ def _delimit_untrusted(payload: Any, nonce: str) -> str:
         f"{json.dumps(payload, default=str)}\n"
         f"<</TOOL_RESULT {nonce}>>"
     )
+
+
+def _cap_lists(envelope: Any, limit: int = 50) -> Any:
+    """Size-guard the captured tool payload before it is threaded onto the result dict, so a
+    huge result cannot bloat the response. Generic / domain-free: caps every list value in the
+    inner payload to `limit`, never naming a field. Returns a shallow copy; never mutates."""
+    if not isinstance(envelope, dict):
+        return envelope
+    inner = envelope.get("data")
+    if not isinstance(inner, dict):
+        return envelope
+    capped = {k: (v[:limit] if isinstance(v, list) else v) for k, v in inner.items()}
+    return {**envelope, "data": capped}
 
 
 def _assistant_message(resp) -> dict:
@@ -156,6 +173,8 @@ async def run_turn(
     ]
     grounded: dict[str, list[int]] = {}
     trace: list[dict[str, Any]] = []
+    # Parallel to `trace`: the size-guarded typed payloads for the UI presenter (read-side only).
+    tool_results: list[dict[str, Any]] = []
     turn_prompt = turn_completion = turn_total = 0
 
     def remaining() -> float:
@@ -243,6 +262,7 @@ async def run_turn(
                         answer=answer,
                         grounded_row_ids=grounded,
                         tool_trace=trace,
+                        tool_results=tool_results,
                         prompt_tokens=turn_prompt or None,
                         completion_tokens=turn_completion or None,
                         total_tokens=turn_total or None,
@@ -292,6 +312,13 @@ async def run_turn(
                                     "outcome": outcome,
                                 }
                             )
+                            tool_results.append(
+                                {
+                                    "tool": call["name"],
+                                    "outcome": outcome,
+                                    "envelope": {"error": text},
+                                }
+                            )
                         else:
                             data = result.data if result.data is not None else {}
                             merge_row_ids(
@@ -307,6 +334,13 @@ async def run_turn(
                                     "row_ids": (
                                         data.get("row_ids") if isinstance(data, dict) else None
                                     ),
+                                }
+                            )
+                            tool_results.append(
+                                {
+                                    "tool": call["name"],
+                                    "outcome": "ALLOWED",
+                                    "envelope": _cap_lists(data),
                                 }
                             )
                         span.set_attribute("outcome", outcome)

@@ -156,7 +156,9 @@ async def chat(
     except SessionOwnershipError:
         _audit_session_denied(caller)
         raise HTTPException(status.HTTP_403_FORBIDDEN, "session does not belong to this caller")
-    return JSONResponse(result)
+    # `components` are UI-only typed descriptor objects (rendered by Jinja on /ui/chat), not part
+    # of the JSON API contract — drop them so the /chat response shape is unchanged.
+    return JSONResponse({k: v for k, v in result.items() if k != "components"})
 
 
 # --------------------------------------------------------------------------- #

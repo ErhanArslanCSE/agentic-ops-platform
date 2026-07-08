@@ -69,3 +69,15 @@ repos:
         pass_filenames: false
         always_run: true
         stages: [pre-commit]
+
+      # ---- Safety gate: no live-markup channel (autoescape stays load-bearing) ----
+      # The generative-UI invariant: untrusted model/tool/DB content reaches the browser only as
+      # autoescaped named fields. A `|safe` filter, or a Python-side `Markup(...)`/markdown renderer
+      # in app/ or core/, would defeat that; this gate fails the build on any of them.
+      - id: no-unsafe-templates
+        name: no live-markup channel (|safe filter / Markup() / markdown renderer)
+        entry: ./scripts/check-no-unsafe-templates.sh
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]

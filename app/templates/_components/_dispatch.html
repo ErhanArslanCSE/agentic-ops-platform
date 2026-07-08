@@ -1,0 +1,11 @@
+{# Component dispatcher. `c` is a validated presenter Component; `c.type` is a server-set Literal,
+   never model/tool/DB text. Dispatch is a LITERAL type -> partial map: untrusted content can
+   neither select a template nor inject a path. Unknown/malformed type -> inert text fallback.
+   New type = one dataclass + one partial + one MAP entry — NO route change. Never use |safe. #}
+{% set MAP = {
+  "issue_table": "_components/issue_table.html",
+  "risk_card": "_components/risk_card.html",
+  "notice": "_components/notice.html",
+  "action_button": "_components/action_button.html"
+} %}
+{% if c.type in MAP %}{% include MAP[c.type] %}{% else %}<div class="component notice">Unsupported component.</div>{% endif %}
