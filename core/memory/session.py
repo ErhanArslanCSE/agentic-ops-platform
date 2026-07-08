@@ -29,7 +29,14 @@ class SessionStore:
     def __init__(
         self, *, url: str | None = None, ttl_seconds: int = 3600, max_turns: int = 10
     ) -> None:
-        self._redis = redis.Redis.from_url(url or os.environ["REDIS_URL"], decode_responses=True)
+        # Bounded socket timeouts so a down/slow Redis fails fast (a couple of seconds) instead of
+        # hanging the caller; the agent loop degrades to no history rather than returning a 500.
+        self._redis = redis.Redis.from_url(
+            url or os.environ["REDIS_URL"],
+            decode_responses=True,
+            socket_timeout=2,
+            socket_connect_timeout=2,
+        )
         self._ttl = ttl_seconds
         self._max_messages = max_turns * 2  # a turn ~= one user + one assistant message
 

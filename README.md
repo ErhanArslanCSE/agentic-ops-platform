@@ -83,7 +83,7 @@ build state):
   the cloud vendor (Claude / OpenAI / Azure / Bedrock / vLLM) is a one-line config change.
 - **Tools** — a custom MCP server (FastMCP), the RBAC enforcement point.
 - **Data** — PostgreSQL (via `psycopg`) as the system of record; Redis (via `redis-py`) as the ephemeral
-  session/cache layer.
+  session layer.
 - **Auth** — Keycloak (real JWTs); `PyJWT` for JWKS signature validation.
 - **Observability** — OpenTelemetry + OpenInference → Arize Phoenix.
 - **Eval** — a lean in-house harness with an honest split: the **deterministic gate** (RBAC ALLOWED/DENIED
@@ -162,7 +162,7 @@ declines in [Trade-offs](#trade-offs):
 
 **Redis vs Postgres — why both.** Postgres is the durable **system of record** (relational data + the
 append-only audit trail — losing it loses truth). Redis is an **ephemeral speed layer** for conversation state
-and TTL'd cached reads — losing it loses convenience, never truth, and **never an access-control decision**:
+— losing it loses convenience, never truth, and **never an access-control decision**:
 authorization is always re-derived from a freshly validated JWT, so Redis never holds an authz result.
 
 ## Trade-offs

@@ -18,6 +18,7 @@ argument, so `created_by`/audit `user_id` cannot be spoofed. The domain pack is 
 
 from __future__ import annotations
 
+import asyncio
 import importlib
 import inspect
 import logging
@@ -80,17 +81,24 @@ class KeycloakTokenVerifier(TokenVerifier):
         self._jwks = get_jwks_client()
 
     async def verify_token(self, token: str) -> AccessToken | None:
+        # Both the JWKS validation (an unknown `kid` can trigger a network refetch) and the
+        # AUTH_FAILED audit write are synchronous/blocking — run them in a worker thread so a slow
+        # key fetch can't stall the whole async boundary for every other caller.
         try:
-            claims = validate_access_token(
-                token, jwks_client=self._jwks, issuer=self._cfg.issuer, audience=self._cfg.audience
+            claims = await asyncio.to_thread(
+                validate_access_token,
+                token,
+                jwks_client=self._jwks,
+                issuer=self._cfg.issuer,
+                audience=self._cfg.audience,
             )
         except Exception:  # noqa: BLE001 — any validation failure is an auth rejection
-            _audit_auth_failure()
+            await asyncio.to_thread(_audit_auth_failure)
             return None
         # Fail closed if the token carries no immutable identity (`sub`) — symmetric with the
         # HTTP guard (core.auth.deps.get_caller). Every audited call must be attributable.
         if not claims.get("sub"):
-            _audit_auth_failure()
+            await asyncio.to_thread(_audit_auth_failure)
             return None
         return AccessToken(
             token=token,

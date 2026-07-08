@@ -34,7 +34,7 @@ from core.audit.writer import write_audit
 from core.auth.context import CallerContext
 from core.db.pool import transaction
 from core.llm.gateway import LLMGateway
-from core.memory.session import SessionStore
+from core.memory.session import SessionOwnershipError, SessionStore
 from core.tools.base import merge_row_ids
 
 logger = logging.getLogger("agent")
@@ -131,7 +131,15 @@ async def run_turn(
     role = sorted(caller.roles)[0] if caller.roles else ""
     start = time.monotonic()
     nonce = secrets.token_hex(8)  # per-turn; frames untrusted tool output un-forgeably
-    history = session_store.load(user_id, session_id)
+    # Load prior history OFF the event loop with a bounded timeout: a down/slow Redis degrades to
+    # no history, never a 500. An ownership mismatch is a security 403 and must still propagate.
+    try:
+        history = await asyncio.to_thread(session_store.load, user_id, session_id)
+    except SessionOwnershipError:
+        raise
+    except Exception as exc:  # noqa: BLE001 — Redis unreachable/slow: degrade, don't crash
+        logger.warning("session load failed, continuing without history: %s", exc)
+        history = []
     messages: list[dict] = [
         {"role": "system", "content": system_prompt},
         *history,
@@ -189,7 +197,12 @@ async def run_turn(
                 if not resp.tool_calls:
                     answer = resp.text or ""
                     messages.append({"role": "assistant", "content": answer})
-                    session_store.save(user_id, session_id, messages)
+                    # Persistence is best-effort and off the loop: a Redis blip after a good turn
+                    # must not discard the answer or turn it into a soft-error.
+                    try:
+                        await asyncio.to_thread(session_store.save, user_id, session_id, messages)
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning("session save failed (answer still returned): %s", exc)
                     return AgentResult(answer=answer, grounded_row_ids=grounded, tool_trace=trace)
 
                 messages.append(_assistant_message(resp))

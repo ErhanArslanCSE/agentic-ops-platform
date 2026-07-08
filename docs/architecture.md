@@ -32,7 +32,7 @@ startup ordered so dependents wait for their dependencies to be healthy.
 | **App (FastAPI)** | HTTP surface, session handling, the agent orchestration loop, and the server-rendered UI. |
 | **MCP server (FastMCP)** | The domain tools, in their own container. This is the RBAC enforcement point (see §4). |
 | **PostgreSQL** | Durable system of record: all relational domain data and the audit trail. |
-| **Redis** | Ephemeral speed layer: conversation/session state and TTL'd cached reads. Never an authorization decision. |
+| **Redis** | Ephemeral speed layer: conversation/session state only (no tool-read cache at this scale). Never an authorization decision. |
 | **Keycloak** | Real authentication. Realm imported from config with three roles and test users. |
 | **LiteLLM gateway** | One endpoint the app talks to; routes to the configured provider. Captures per-call token and cost. |
 | **Arize Phoenix** | Trace viewer for the OpenTelemetry spans emitted by the agent and tool calls. |
@@ -215,7 +215,9 @@ is no import-linter and no plugin loader, so restraint is proven by construction
 ## 8. Memory: Redis vs Postgres
 
 - **Postgres** is the durable system of record — all relational domain data and the audit trail.
-- **Redis** is an ephemeral speed layer for conversation/session state and TTL'd cached stable reads.
+- **Redis** is an ephemeral speed layer for conversation/session state only; a TTL'd tool-read cache is
+  designed-for at scale (placed below the audit chokepoint so every access still writes a row, and
+  role/mask-keyed), not built at this data size where it would add invalidation cost for no measurable gain.
 
 **Redis never holds an authorization decision.** Authorization is re-derived from a freshly validated JWT on
 every request, so token expiry and revocation are always honoured. Caching is limited to stable reads, or
