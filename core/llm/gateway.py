@@ -149,3 +149,32 @@ class LLMGateway:
             completion_tokens=completion_tokens,
             total_tokens=total_tokens,
         )
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        """Embed texts via the gateway's `embed` route — a LOCAL, CPU-friendly nomic-embed model in
+        its own container, so the RAG corpus never leaves the estate (the data-sovereignty story,
+        live). Same auth + bounded-retry discipline as ``chat``; a plain ``.embeddings.create()`` so
+        OpenInference captures the span in Phoenix too. Returns one vector per input, order preserved.
+        """
+        if not texts:
+            return []
+        attempt = 0
+        while True:
+            try:
+                resp = self._client.embeddings.create(model="embed", input=texts)
+                break
+            except _TRANSIENT as exc:
+                attempt += 1
+                if attempt > self._max_retries:
+                    raise GatewayError(
+                        f"embed call failed after {attempt} attempts: {exc}"
+                    ) from exc
+                backoff = min(2**attempt, 8) * 0.5
+                logger.warning(
+                    "embed transient error (%s); retry %d in %.1fs",
+                    type(exc).__name__,
+                    attempt,
+                    backoff,
+                )
+                time.sleep(backoff)
+        return [list(d.embedding) for d in resp.data]

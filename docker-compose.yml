@@ -11,11 +11,12 @@
 # host-published side is shifted so the stack never collides with services a developer commonly runs
 # on the standard ports. Host-facing tooling (make test, scripts, CI) points at these high ports.
 #
-# ── The self-hosted LLM is deliberately NOT a service here. ──────────────────────────
-# There is no local GPU. When LLM_PROVIDER=local, the LiteLLM gateway reaches a REMOTE,
-# OpenAI-compatible endpoint the operator controls (on-prem / own server / VPC — Ollama or
-# vLLM) via OLLAMA_BASE_URL (wired step 10). Only infrastructure runs locally; the model is a
-# network hop.
+# ── Models: the CHAT model is a network hop; the EMBEDDING model runs locally. ────────
+# There is no local GPU, so the CHAT model is not a service here: when LLM_PROVIDER=local the
+# gateway reaches a REMOTE OpenAI-compatible endpoint the operator controls (Ollama/vLLM) via
+# OLLAMA_BASE_URL. The EMBEDDING model is different — nomic-embed-text is small and CPU-friendly,
+# so it DOES run in-stack (the `ollama` service) to embed the governed RAG corpus locally at
+# bootstrap; the corpus never leaves the estate (data sovereignty, demonstrated live).
 #
 # ── Secrets confinement (12-factor). ──────────────────────────────────────────────────
 # Each service gets an EXPLICIT `environment:` list (not `env_file: .env`), so the
@@ -106,6 +107,9 @@ services:
       LITELLM_LOCAL_MODEL: openai/${LOCAL_MODEL:-qwen2.5:7b-instruct}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://localhost:11434/v1}
       OLLAMA_API_KEY: ${OLLAMA_API_KEY:-not-needed}
+      # Embedding route -> the in-stack `ollama` container (local, CPU-friendly nomic-embed).
+      LITELLM_EMBED_MODEL: ollama/${EMBED_MODEL:-nomic-embed-text}
+      EMBED_BASE_URL: ${EMBED_BASE_URL:-http://ollama:11434}
     volumes:
       - ./litellm/config.yaml:/app/config.yaml:ro
     ports:
@@ -219,6 +223,28 @@ services:
       retries: 10
       start_period: 15s
 
+  # Local embedding model — a SEPARATE, CPU-friendly container. nomic-embed-text (~137M params)
+  # needs no GPU, so unlike the chat LLM it CAN run in-stack: it embeds the governed RAG corpus at
+  # bootstrap so the data never leaves the estate (data sovereignty, demonstrated live). First `up`
+  # pulls the model once (persisted in the ollama_models volume); the healthcheck gates readiness so
+  # the embed step waits. The 8GB image bundles GPU libs unused here — a known cost; retrieval
+  # degrades to the FTS arm if this service is absent, so a lighter clone can still run.
+  ollama:
+    image: ollama/ollama:0.31.1
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - "ollama serve & until ollama list >/dev/null 2>&1; do sleep 1; done; ollama pull nomic-embed-text; wait"
+    volumes:
+      - ollama_models:/root/.ollama
+    ports:
+      - "127.0.0.1:11434:11434"
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list | grep -q nomic-embed-text"]
+      interval: 10s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
+
   phoenix:
     image: arizephoenix/phoenix:17.20.0
     ports:
@@ -234,3 +260,4 @@ services:
 
 volumes:
   pgdata:
+  ollama_models:

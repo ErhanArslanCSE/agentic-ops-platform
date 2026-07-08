@@ -34,12 +34,25 @@ model_list:
       api_base: os.environ/OLLAMA_BASE_URL
       api_key: os.environ/OLLAMA_API_KEY
 
+  # Embedding route — a LOCAL, CPU-friendly model (nomic-embed-text) running in its OWN `ollama`
+  # container (the only model provisioned in-stack; the chat model stays a network hop because it
+  # needs a GPU). Used to embed the governed RAG corpus at bootstrap so the data never leaves the
+  # estate. api_base points at the in-network ollama service; no key needed for the local endpoint.
+  - model_name: embed
+    litellm_params:
+      model: os.environ/LITELLM_EMBED_MODEL
+      api_base: os.environ/EMBED_BASE_URL
+
 litellm_settings:
   # One server-side retry on transient provider errors (429 quota / 503 high-demand). Kept low
   # so it doesn't compound with the app gateway's own retries; the agent loop's per-call
   # asyncio timeout against the remaining wall-clock budget is the hard ceiling either way.
   num_retries: 1
   request_timeout: 20
+  # Drop OpenAI params a provider doesn't accept (e.g. the SDK always sends `encoding_format` on
+  # embeddings, which the Ollama embeddings endpoint rejects) instead of erroring — keeps the
+  # provider-agnostic seam working across chat AND embeddings. Only UNSUPPORTED params are dropped.
+  drop_params: true
 
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
