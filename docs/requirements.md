@@ -74,8 +74,8 @@ but does not gate** ([ADR-0008](adr/0008-eval-stack.md)).
 
 - **Grounding and graceful not-found.** The agent answers only from tool output and cites row-ids; a
   not-found result is stated, not invented. Acceptance: a question about a non-existent customer/issue yields
-  an explicit not-found, and the eval asserts answers trace to real rows (grounded by construction — see
-  [`nfr.md`](nfr.md)).
+  an explicit not-found, and the eval reports whether answers cite their grounded row-ids and invent no ids
+  on a not-found (grounded by construction — see [`nfr.md`](nfr.md)).
 - **Cross-turn memory.** At least one capability genuinely needs conversation memory: a two-step exchange
   ("open issues for X" → "now give me the escalation summary") carries context across turns via Redis.
   Acceptance: the second turn resolves "the escalation summary" to Client X without being told again.

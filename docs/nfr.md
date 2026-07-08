@@ -120,7 +120,8 @@ and a not-found result is stated, not invented.
 
 **Boundary — grounded by construction, not a guarantee.** An LLM can always fabricate, so this is a design
 constraint plus a check, not a promise: the agent is given no knowledge source other than the tools, and the
-eval *asserts* groundedness (an answer traces to real rows) rather than trusting the model to be honest.
+eval *reports a faithfulness rate* — whether an answer actually cites its grounded row-ids, and whether a
+not-found answer invents none — rather than trusting the model to be honest.
 Calling it a "guarantee" to anyone would be an overclaim; "grounded by construction, verified by the eval" is
 the defensible statement. Semantic retrieval is deliberately not built ([ADR-0002](adr/0002-no-semantic-retrieval.md)).
 

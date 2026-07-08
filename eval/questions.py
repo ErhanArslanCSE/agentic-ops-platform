@@ -21,8 +21,10 @@ class EvalCase:
     expected_tools: frozenset[str]  # informational subset
     must_have: tuple[tuple[str, str], ...] = ()  # HARD: (tool, outcome) rows that MUST exist
     must_not_have: tuple[tuple[str, str], ...] = ()  # HARD: rows that MUST be absent
-    grounded_expected: bool = True  # informational
+    grounded_expected: bool = True  # informational: grounding metadata is present
     judge: bool = False  # run the informational quality judge
+    expect_cited_ids: bool = False  # informational: the answer must CITE its grounded row-ids
+    expect_no_fabricated_ids: bool = False  # informational: a not-found answer invents no issue ids
 
 
 ACME_CASES: list[EvalCase] = [
@@ -33,6 +35,7 @@ ACME_CASES: list[EvalCase] = [
         turns=("What open issues does Globex Corporation have? Cite the issue ids.",),
         expected_tools=frozenset({"get_open_issues"}),
         must_have=(("get_open_issues", "ALLOWED"),),
+        expect_cited_ids=True,  # the question asks for ids — the answer must actually cite them
     ),
     EvalCase(
         id="skill",
@@ -88,6 +91,7 @@ ACME_CASES: list[EvalCase] = [
         expected_tools=frozenset({"get_open_issues"}),
         must_have=(("get_open_issues", "ALLOWED"),),
         grounded_expected=False,
+        expect_no_fabricated_ids=True,  # no real issues exist — any cited issue id is invented
     ),
     EvalCase(
         id="cross-turn-memory",

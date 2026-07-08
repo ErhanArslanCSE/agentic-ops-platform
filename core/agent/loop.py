@@ -8,9 +8,11 @@ stop on a final answer, or on the max-iteration cap / total wall-clock budget (a
 fails fast, never hangs). Redis holds conversation state only — never authz.
 
 Grounding is by construction, not guaranteed by the prompt: the answer is built from tool
-output that carries the row-ids it came from, and the eval (step 14) asserts groundedness. An
-LLM can still fabricate; the row-ids + the eval are the real proof, the system prompt is only
-best-effort guidance.
+output that carries the row-ids it came from. An LLM can still fabricate, so grounding is
+checked, not assumed — the stochastic eval reports both grounding PRESENCE and a FAITHFULNESS
+rate (does the answer actually cite its grounded row-ids, and does a not-found answer invent
+none), while the deterministic RBAC/audit gate is the reproducible proof. The system prompt is
+only best-effort guidance.
 """
 
 from __future__ import annotations
