@@ -29,6 +29,7 @@ from typing import Any
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 from opentelemetry import trace as otel_trace
+from opentelemetry.trace import Status, StatusCode
 
 from core.audit.writer import write_audit
 from core.auth.context import CallerContext
@@ -40,6 +41,9 @@ from core.tools.base import merge_row_ids
 logger = logging.getLogger("agent")
 _tracer = otel_trace.get_tracer("agent.loop")  # no-op tracer until setup_tracing() runs
 _PROVIDER = os.environ.get("LLM_PROVIDER", "cloud")
+# OpenInference semantic-convention key so Phoenix renders each span as LLM / TOOL / AGENT (not
+# "unknown") with typed input/output; every string attribute is scrubbed by the export path.
+_OI_KIND = "openinference.span.kind"
 
 # Cap the incoming message so a single huge prompt can't blow up cost/context.
 _MAX_USER_MESSAGE = 8000
@@ -187,22 +191,34 @@ async def run_turn(
                     # residual slack is the small per-call floor below when <1s of budget is left.
                     budget = max(remaining(), 1.0)
                     with _tracer.start_as_current_span("llm.chat") as llm_span:
+                        llm_span.set_attribute(_OI_KIND, "LLM")
+                        llm_span.set_attribute("llm.provider", _PROVIDER)
+                        llm_span.set_attribute("input.value", user_message)
+                        llm_span.set_attribute("input.mime_type", "text/plain")
                         resp = await asyncio.wait_for(
                             asyncio.to_thread(
                                 gateway.chat, messages, tool_specs, deadline_s=budget
                             ),
                             timeout=budget,
                         )
-                        llm_span.set_attribute("llm.provider", _PROVIDER)
+                        llm_span.set_attribute(
+                            "output.value",
+                            resp.text
+                            or "tool_calls: " + ", ".join(c["name"] for c in resp.tool_calls),
+                        )
+                        # OpenInference token-count keys so Phoenix reads usage + cost natively.
                         if resp.prompt_tokens is not None:
-                            llm_span.set_attribute("llm.prompt_tokens", resp.prompt_tokens)
+                            llm_span.set_attribute("llm.token_count.prompt", resp.prompt_tokens)
                             turn_prompt += resp.prompt_tokens
                         if resp.completion_tokens is not None:
-                            llm_span.set_attribute("llm.completion_tokens", resp.completion_tokens)
+                            llm_span.set_attribute(
+                                "llm.token_count.completion", resp.completion_tokens
+                            )
                             turn_completion += resp.completion_tokens
                         if resp.total_tokens is not None:
-                            llm_span.set_attribute("llm.total_tokens", resp.total_tokens)
+                            llm_span.set_attribute("llm.token_count.total", resp.total_tokens)
                             turn_total += resp.total_tokens
+                        llm_span.set_status(Status(StatusCode.OK))
                 except asyncio.TimeoutError:
                     return soft(
                         "Sorry — that took too long to answer. Please try again.", "wall_clock"
@@ -238,9 +254,14 @@ async def run_turn(
                     # incl. the tool RESULT as output.value — are scrubbed by the export-path
                     # RedactingSpanExporter, so an email or other PII in a result never reaches it.
                     with _tracer.start_as_current_span(f"tool.{call['name']}") as span:
+                        span.set_attribute(_OI_KIND, "TOOL")
                         span.set_attribute("tool.name", call["name"])
                         span.set_attribute("caller.role", role)
                         span.set_attribute("llm.provider", _PROVIDER)
+                        span.set_attribute(
+                            "input.value", json.dumps(call["arguments"], default=str)
+                        )
+                        span.set_attribute("input.mime_type", "application/json")
                         t0 = time.monotonic()
                         try:
                             result = await asyncio.wait_for(
@@ -251,6 +272,7 @@ async def run_turn(
                             )
                         except asyncio.TimeoutError:
                             span.set_attribute("outcome", "timeout")
+                            span.set_status(Status(StatusCode.ERROR, "timeout"))
                             return soft(
                                 "Sorry — that took too long to answer. Please try again.",
                                 "wall_clock",
@@ -289,6 +311,12 @@ async def run_turn(
                             )
                         span.set_attribute("outcome", outcome)
                         span.set_attribute("output.value", json.dumps(payload, default=str)[:4000])
+                        span.set_attribute("output.mime_type", "application/json")
+                        span.set_status(
+                            Status(StatusCode.OK)
+                            if outcome == "ALLOWED"
+                            else Status(StatusCode.ERROR, outcome)
+                        )
                     messages.append(
                         {
                             "role": "tool",
