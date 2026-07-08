@@ -5,7 +5,7 @@ asserting the correct ALLOW/DENY AND the matching audit_log row (the audit trail
 not the model's account). Plus: a forged token is rejected AT the boundary and logged AUTH_FAILED.
 
 Run via `make test` with the stack up. Env (host-reachable, with standard-port defaults):
-  KC_URL (default http://localhost:8080), MCP_URL (default http://localhost:8001/mcp),
+  KC_URL (default http://localhost:18080), MCP_URL (default http://localhost:18001/mcp),
   APP_DATABASE_URL (acme_app, for reading the audit rows).
 Point these at the remapped ports if a local override is in use (e.g. 18080/18001/15432).
 """
@@ -26,8 +26,8 @@ from core.db.pool import fetch_all
 
 pytestmark = pytest.mark.integration
 
-KC_URL = os.environ.get("KC_URL", "http://localhost:8080")
-MCP_URL = os.environ.get("MCP_URL", "http://localhost:8001/mcp")
+KC_URL = os.environ.get("KC_URL", "http://localhost:18080")
+MCP_URL = os.environ.get("MCP_URL", "http://localhost:18001/mcp")
 
 ROLE_USER = {"sales_user": "sales", "support_user": "support", "admin": "admin"}
 ROLES = list(ROLE_USER)

@@ -22,8 +22,8 @@ from fastmcp.client.transports import StreamableHttpTransport
 
 pytestmark = pytest.mark.integration
 
-KC_URL = os.environ.get("KC_URL", "http://localhost:8080")
-MCP_URL = os.environ.get("MCP_URL", "http://localhost:8001/mcp")
+KC_URL = os.environ.get("KC_URL", "http://localhost:18080")
+MCP_URL = os.environ.get("MCP_URL", "http://localhost:18001/mcp")
 CUSTOMER = "Globex Corporation"
 
 

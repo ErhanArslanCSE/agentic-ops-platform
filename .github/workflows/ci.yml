@@ -57,12 +57,15 @@ jobs:
       - name: Deterministic gate — RBAC matrix + tools + skill + role-mask + audit (LLM-free)
         run: uv run --frozen pytest -m integration -q
         env:
-          APP_DATABASE_URL: postgresql://acme_app:acme_app-dev-throwaway@localhost:5432/acme
+          APP_DATABASE_URL: postgresql://acme_app:acme_app-dev-throwaway@localhost:15432/acme
+          REDIS_URL: redis://localhost:16379/0
+          KC_URL: http://localhost:18080
+          MCP_URL: http://localhost:18001/mcp
 
       - name: Audit hash-chain intact
         run: uv run --frozen python scripts/verify-audit-chain.py
         env:
-          APP_DATABASE_URL: postgresql://acme_app:acme_app-dev-throwaway@localhost:5432/acme
+          APP_DATABASE_URL: postgresql://acme_app:acme_app-dev-throwaway@localhost:15432/acme
 
       - name: Tear down
         if: always()

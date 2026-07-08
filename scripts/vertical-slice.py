@@ -7,8 +7,8 @@ the row-ids the tools returned. Prints the answer, the tool-call trace, the grou
 and the audit rows the turn produced.
 
 Env (host-reachable, standard-port defaults; override for a remapped host port):
-  KC_URL (http://localhost:8080), MCP_URL (http://localhost:8001/mcp),
-  LITELLM_BASE_URL (http://localhost:4000), LITELLM_MASTER_KEY, REDIS_URL, APP_DATABASE_URL,
+  KC_URL (http://localhost:18080), MCP_URL (http://localhost:18001/mcp),
+  LITELLM_BASE_URL (http://localhost:14000), LITELLM_MASTER_KEY, REDIS_URL, APP_DATABASE_URL,
   LLM_PROVIDER (cloud).
 
 Usage:  uv run scripts/vertical-slice.py [user] ["question"]   (default: support, Globex query)
@@ -35,12 +35,12 @@ from core.db.pool import fetch_all  # noqa: E402
 from core.llm.gateway import LLMGateway  # noqa: E402
 from core.memory.session import SessionStore  # noqa: E402
 
-KC_URL = os.environ.setdefault("KC_URL", "http://localhost:8080")
-os.environ.setdefault("LITELLM_BASE_URL", "http://localhost:4000")
+KC_URL = os.environ.setdefault("KC_URL", "http://localhost:18080")
+os.environ.setdefault("LITELLM_BASE_URL", "http://localhost:14000")
 os.environ.setdefault("LITELLM_MASTER_KEY", "dev-only-litellm-master-key-change-me")
-os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
+os.environ.setdefault("REDIS_URL", "redis://localhost:16379/0")
 os.environ.setdefault("LLM_PROVIDER", "cloud")
-MCP_URL = os.environ.setdefault("MCP_URL", "http://localhost:8001/mcp")
+MCP_URL = os.environ.setdefault("MCP_URL", "http://localhost:18001/mcp")
 
 ROLE_OF = {"sales": "sales_user", "support": "support_user", "admin": "admin"}
 _PROMPT = (Path(__file__).resolve().parent.parent / "domains/acme/prompts/system.md").read_text()

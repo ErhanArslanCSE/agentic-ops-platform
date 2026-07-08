@@ -6,6 +6,11 @@
 # Arize Phoenix (traces). Every service has a REAL healthcheck and dependents wait on
 # `condition: service_healthy`, so a single command yields a healthy, ordered stack.
 #
+# ── Host ports are published in a HIGH range (15432/16379/18080/14000/18001/18000/16006/14317). ──
+# Container-internal ports are unchanged (Postgres 5432, Keycloak 8080, MCP 8001, …); only the
+# host-published side is shifted so the stack never collides with services a developer commonly runs
+# on the standard ports. Host-facing tooling (make test, scripts, CI) points at these high ports.
+#
 # ── The self-hosted LLM is deliberately NOT a service here. ──────────────────────────
 # There is no local GPU. When LLM_PROVIDER=local, the LiteLLM gateway reaches a REMOTE,
 # OpenAI-compatible endpoint the operator controls (on-prem / own server / VPC — Ollama or
@@ -35,7 +40,7 @@ services:
       - ./domains/acme/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
       - ./domains/acme/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
     ports:
-      - "5432:5432"
+      - "15432:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
@@ -46,7 +51,7 @@ services:
   redis:
     image: redis:7.4.6-alpine
     ports:
-      - "6379:6379"
+      - "16379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -64,7 +69,7 @@ services:
     volumes:
       - ./keycloak:/opt/keycloak/data/import:ro
     ports:
-      - "8080:8080"
+      - "18080:8080"
     # KC26's image has no curl; probe the mgmt health endpoint (9000) over a raw TCP socket.
     healthcheck:
       test:
@@ -95,7 +100,7 @@ services:
     volumes:
       - ./litellm/config.yaml:/app/config.yaml:ro
     ports:
-      - "4000:4000"
+      - "14000:4000"
     healthcheck:
       test:
         ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:4000/health/liveliness').read()\""]
@@ -127,7 +132,7 @@ services:
       - ./app:/app/app
       - ./domains:/app/domains
     ports:
-      - "8001:8001"
+      - "18001:8001"
     depends_on:
       postgres:
         condition: service_healthy
@@ -173,7 +178,7 @@ services:
       - ./app:/app/app
       - ./domains:/app/domains
     ports:
-      - "8000:8000"
+      - "18000:8000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -198,8 +203,8 @@ services:
   phoenix:
     image: arizephoenix/phoenix:17.20.0
     ports:
-      - "6006:6006"   # UI + OTLP/HTTP
-      - "4317:4317"   # OTLP/gRPC
+      - "16006:6006"   # UI + OTLP/HTTP
+      - "14317:4317"   # OTLP/gRPC
     healthcheck:
       test:
         ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:6006/healthz').read()"]

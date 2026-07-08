@@ -33,8 +33,8 @@ from core.llm.gateway import LLMGateway
 from core.memory.session import SessionStore
 from eval.questions import ACME_CASES, EvalCase
 
-KC_URL = os.environ.get("KC_URL", "http://localhost:8080")
-MCP_URL = os.environ.get("MCP_URL", "http://localhost:8001/mcp")
+KC_URL = os.environ.get("KC_URL", "http://localhost:18080")
+MCP_URL = os.environ.get("MCP_URL", "http://localhost:18001/mcp")
 PROVIDER = os.environ.get("LLM_PROVIDER", "cloud")
 RUNS = int(os.environ.get("EVAL_RUNS", "5"))
 

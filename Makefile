@@ -36,13 +36,13 @@ audit-immutable: ## Prove audit_log is INSERT-only for the app role (not owner/s
 	./scripts/verify-audit-immutable.sh
 
 verify-audit-chain: ## Verify the audit_log prev_hash chain is intact (content tamper-evidence)
-	APP_DATABASE_URL="$${APP_DATABASE_URL:-postgresql://acme_app:acme_app-dev-throwaway@localhost:5432/acme}" \
+	APP_DATABASE_URL="$${APP_DATABASE_URL:-postgresql://acme_app:acme_app-dev-throwaway@localhost:15432/acme}" \
 		uv run --frozen python scripts/verify-audit-chain.py
 
 rbac-check: ## Run the 3x5 RBAC matrix through the live MCP server + print the audit rows
 	# Standard-port defaults; override the three URLs for a remapped host port (e.g. 18080/18001/15432).
-	APP_DATABASE_URL="$${APP_DATABASE_URL:-postgresql://acme_app:acme_app-dev-throwaway@localhost:5432/acme}" \
-	KC_URL="$${KC_URL:-http://localhost:8080}" MCP_URL="$${MCP_URL:-http://localhost:8001/mcp}" \
+	APP_DATABASE_URL="$${APP_DATABASE_URL:-postgresql://acme_app:acme_app-dev-throwaway@localhost:15432/acme}" \
+	KC_URL="$${KC_URL:-http://localhost:18080}" MCP_URL="$${MCP_URL:-http://localhost:18001/mcp}" \
 		uv run --frozen pytest tests/test_rbac_matrix_integration.py -q
 	@echo "--- audit_log rows produced (caller, role, tool, outcome — the oracle) ---"
 	$(COMPOSE) exec -T postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -c "SELECT user_id, role, tool, outcome, grounded_row_ids, latency_ms FROM audit_log ORDER BY id"'
@@ -54,26 +54,26 @@ verify: ## Bring the stack up healthy and prove the seam + audit immutability ho
 	$(MAKE) audit-immutable
 
 test: ## Run integration tests against the live stack (host-reachable acme_app URL)
-	# Defaults to localhost:5432 (a fresh checkout on standard ports). If a local override remaps the
-	# Postgres host port (e.g. 15432), run: APP_DATABASE_URL=postgresql://acme_app:acme_app-dev-throwaway@localhost:15432/acme make test
-	APP_DATABASE_URL="$${APP_DATABASE_URL:-postgresql://acme_app:acme_app-dev-throwaway@localhost:5432/acme}" \
+	# The committed compose publishes Postgres on host port 15432 (a high range so the stack never
+	# collides with a local Postgres on 5432); this default matches. Set APP_DATABASE_URL if you remap it.
+	APP_DATABASE_URL="$${APP_DATABASE_URL:-postgresql://acme_app:acme_app-dev-throwaway@localhost:15432/acme}" \
 		uv run --frozen pytest -m integration -q
 
 demo: ## Headline demo: the RBAC contrast (sales DENIED vs admin ALLOWED) proven against the audit table
 	@echo "== Same 'create a next action' request, two roles — enforced server-side, LLM-free =="
-	APP_DATABASE_URL="$${APP_DATABASE_URL:-postgresql://acme_app:acme_app-dev-throwaway@localhost:5432/acme}" \
-	KC_URL="$${KC_URL:-http://localhost:8080}" MCP_URL="$${MCP_URL:-http://localhost:8001/mcp}" \
+	APP_DATABASE_URL="$${APP_DATABASE_URL:-postgresql://acme_app:acme_app-dev-throwaway@localhost:15432/acme}" \
+	KC_URL="$${KC_URL:-http://localhost:18080}" MCP_URL="$${MCP_URL:-http://localhost:18001/mcp}" \
 		uv run --frozen pytest tests/test_rbac_matrix_integration.py -q
 	@echo "== The audit oracle — the two contrast rows (sales DENIED, admin ALLOWED): =="
 	$(COMPOSE) exec -T postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -tAc "SELECT user_name, role, tool, outcome FROM audit_log WHERE tool = '"'"'create_next_action'"'"' AND user_name IN ('"'"'sales'"'"','"'"'admin'"'"') ORDER BY user_name, id"'
-	@echo "== Now open http://localhost:8000, log in as sales vs admin, and ask 'create a next action for issue 101' to see the same contrast render in the tool-call trace. =="
+	@echo "== Now open http://localhost:18000, log in as sales vs admin, and ask 'create a next action for issue 101' to see the same contrast render in the tool-call trace. =="
 
 eval: ## Run the STOCHASTIC LLM eval live (informational, N runs/case, pass-rates) -> eval/results/
 	# INFORMATIONAL, never a gate — the deterministic gate is `make rbac-check` / `pytest -m integration`.
-	# Needs the stack + a working cloud key. Override ports for a local remap, e.g.:
+	# Needs the stack + a working cloud key. Set the host URLs if you changed the published ports, e.g.:
 	#   KC_URL=http://localhost:18080 MCP_URL=http://localhost:18001/mcp REDIS_URL=redis://localhost:16379/0 \
 	#   APP_DATABASE_URL=postgresql://acme_app:acme_app-dev-throwaway@localhost:15432/acme \
-	#   LITELLM_BASE_URL=http://localhost:4000 LITELLM_MASTER_KEY=... EVAL_RUNS=5 make eval
+	#   LITELLM_BASE_URL=http://localhost:14000 LITELLM_MASTER_KEY=... EVAL_RUNS=5 make eval
 	uv run --frozen python eval/run_eval.py
 
 lock: ## Regenerate uv.lock from pyproject.toml

@@ -6,9 +6,8 @@
 #   [password]  optional; defaults to "<user>-dev-throwaway" (the dev-only realm creds)
 #
 # Env:
-#   KC_URL   host-reachable Keycloak base URL. Default http://localhost:8080.
-#            (On a machine where 8080 is taken, the dev override maps it — e.g.
-#             KC_URL=http://localhost:18080 scripts/get-token.sh sales)
+#   KC_URL   host-reachable Keycloak base URL. Default http://localhost:18080 (the host port the
+#            committed compose publishes; set KC_URL if you changed it).
 #
 # Prints the raw access token to stdout (nothing else), so it composes:
 #   TOKEN=$(scripts/get-token.sh sales)
@@ -18,7 +17,7 @@ set -euo pipefail
 
 USER_NAME="${1:?usage: get-token.sh <user> [password]}"
 PASSWORD="${2:-${USER_NAME}-dev-throwaway}"
-KC_URL="${KC_URL:-http://localhost:8080}"
+KC_URL="${KC_URL:-http://localhost:18080}"
 REALM="${KEYCLOAK_REALM:-acme}"
 CLIENT_ID="${KEYCLOAK_CLIENT_ID:-acme-app}"
 

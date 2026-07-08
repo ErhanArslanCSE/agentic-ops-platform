@@ -111,7 +111,7 @@ provisioned" note, since a self-hosted endpoint is not stood up in this build.
    uses a secret manager. `LLM_PROVIDER` selects cloud vs. self-hosted, which is the data-residency control.
 2. `docker compose up` (or `make up`) brings up the local infrastructure — Postgres, Redis, Keycloak, the
    MCP server, the app, and Phoenix — each with a healthcheck, ordered so dependents wait for their
-   dependencies. `make ps` shows the health column. Open the app at `http://localhost:8000` (log in with a
+   dependencies. `make ps` shows the health column. Open the app at `http://localhost:18000` (log in with a
    test user, e.g. `sales` / `sales-dev-throwaway`). The self-hosted LLM is **not** a local service — it's a
    remote OpenAI-compatible endpoint (`OLLAMA_BASE_URL`) reached over the network.
 
@@ -140,9 +140,9 @@ provisioned" note, since a self-hosted endpoint is not stood up in this build.
 - Install the git hooks: `pre-commit install && pre-commit install --hook-type commit-msg`.
 - `pre-commit run --all-files` runs the same gate CI runs (format, lint, secret scan, conventional-commit
   message check, unit tests). Integration tests run against the live stack via `make test`.
-- `make test` connects to Postgres on `localhost:5432` by default. If you remap the host port locally (e.g.
-  a `docker-compose.override.yml` publishing `15432`), point it there:
-  `APP_DATABASE_URL=postgresql://acme_app:acme_app-dev-throwaway@localhost:15432/acme make test`.
+- `make test` connects to Postgres on `localhost:15432` — the host port the committed compose publishes (a
+  high range chosen so the stack never collides with services on the standard ports). If you change the
+  published port, point it there: `APP_DATABASE_URL=postgresql://acme_app:acme_app-dev-throwaway@localhost:<port>/acme make test`.
 
 ## What I deliberately did not build
 

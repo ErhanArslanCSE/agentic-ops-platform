@@ -5,7 +5,7 @@ Two layers close "user A reads user B's conversation by passing B's session_id":
      caller's OWN namespace;
   2. an owner stamp asserted on load — any weakening of the key still fails closed (403).
 
-Env: REDIS_URL (default redis://localhost:6379/0; the local override maps 16379).
+Env: REDIS_URL (redis://localhost:16379/0 — the host port the committed compose publishes).
 """
 
 from __future__ import annotations

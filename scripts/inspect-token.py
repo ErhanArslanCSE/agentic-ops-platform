@@ -12,7 +12,7 @@ Then it runs the NEGATIVE proof once: it forges alg=none, an HS256 token signed 
 realm public key, and an unknown-`kid` token from a genuine one, and asserts every forgery
 is REJECTED. If any forgery were accepted the process exits non-zero (a security failure).
 
-The JWKS is fetched from a HOST-reachable URL (KC_URL, default localhost:8080) while the
+The JWKS is fetched from a HOST-reachable URL (KC_URL, default localhost:18080) while the
 expected issuer stays the in-network `http://keycloak:8080/realms/acme` — PyJWT decouples
 the two, which is exactly the localhost-vs-service-name trap this step closes.
 
@@ -35,7 +35,7 @@ from cryptography.hazmat.primitives import serialization
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from core.auth.token import validate_access_token  # noqa: E402
 
-KC_URL = os.environ.get("KC_URL", "http://localhost:8080")
+KC_URL = os.environ.get("KC_URL", "http://localhost:18080")
 REALM = os.environ.get("KEYCLOAK_REALM", "acme")
 CLIENT_ID = os.environ.get("KEYCLOAK_CLIENT_ID", "acme-app")
 
