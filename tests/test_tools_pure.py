@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from core.tools.base import ToolResult
+from core.tools.base import ToolResult, merge_row_ids
 from core.tools.mask import mask_fields
 from core.tools.projection import project
 
@@ -38,3 +38,13 @@ def test_toolresult_defaults():
     assert r.found is True and r.row_ids == {} and r.error is None
     nf = ToolResult(found=False, error="nope")
     assert nf.found is False and nf.data is None and nf.error == "nope"
+
+
+def test_merge_row_ids_unions_without_duplicates():
+    """The single grounding-merge primitive shared by the agent loop and Skills: per-table union,
+    de-duplicated, order-preserving; a None delta is a no-op."""
+    acc: dict[str, list[int]] = {}
+    merge_row_ids(acc, {"issues": [101, 102]})
+    merge_row_ids(acc, {"issues": [102, 103], "customers": [1]})
+    merge_row_ids(acc, None)
+    assert acc == {"issues": [101, 102, 103], "customers": [1]}

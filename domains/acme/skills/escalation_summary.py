@@ -19,7 +19,7 @@ from typing import Any
 
 from core.auth.context import CallerContext
 from core.skills.base import Skill, ToolInvoker
-from core.tools.base import ToolResult
+from core.tools.base import ToolResult, merge_row_ids
 
 RISK_LEVELS = ("Low", "Medium", "High", "Critical")
 
@@ -82,7 +82,7 @@ def escalation_summary(
         return ToolResult(
             found=False, data={"customer": customer_name}, error="no matching customer"
         )
-    _merge(grounded, profile.row_ids)
+    merge_row_ids(grounded, profile.row_ids)
     # Resolve the customer identity ONCE, here. Every downstream access uses the DB-resolved
     # exact name, NEVER the raw arg — otherwise a fuzzy-matched typo (get_customer_profile
     # resolves it) would miss the exact-match-only get_open_issues and silently report a
@@ -98,14 +98,14 @@ def escalation_summary(
         raise ValueError(
             f"escalation_summary: resolved customer {resolved_name!r} not found by get_open_issues"
         )
-    _merge(grounded, issues_result.row_ids)
+    merge_row_ids(grounded, issues_result.row_ids)
     open_issues = (issues_result.data or {}).get("open_issues", [])
 
     # Per open issue: gather ONLY structured activity signals (update count + latest timestamp);
     # the note text is never read.
     for issue in open_issues:
         history = invoke("summarize_issue_history", {"issue_id": issue["id"]})
-        _merge(grounded, history.row_ids)
+        merge_row_ids(grounded, history.row_ids)
         updates = (history.data or {}).get("updates", [])
         issue["update_count"] = len(updates)
         issue["last_update"] = max(
@@ -167,14 +167,6 @@ def escalation_summary(
         },
         row_ids=grounded,
     )
-
-
-def _merge(acc: dict[str, list[int]], new: dict[str, list[int]] | None) -> None:
-    for table, ids in (new or {}).items():
-        bucket = acc.setdefault(table, [])
-        for row_id in ids:
-            if row_id not in bucket:
-                bucket.append(row_id)
 
 
 SKILLS: dict[str, Skill] = {

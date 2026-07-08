@@ -22,6 +22,18 @@ class ToolResult:
     error: str | None = None
 
 
+def merge_row_ids(acc: dict[str, list[int]], new: dict[str, list[int]] | None) -> None:
+    """Merge grounded `row_ids` from one access into an accumulator, per table, de-duplicated
+    and order-preserving. The single source of truth for how grounding is accumulated, so the
+    agent loop and a Skill build `grounded_row_ids` identically — a direct skill invocation
+    grounds the same as an agent-mediated one (see `core.skills.base`). Mutates `acc` in place."""
+    for table, ids in (new or {}).items():
+        bucket = acc.setdefault(table, [])
+        for row_id in ids:
+            if row_id not in bucket:
+                bucket.append(row_id)
+
+
 @dataclass(frozen=True, slots=True)
 class Tool:
     name: str

@@ -33,6 +33,7 @@ from core.auth.context import CallerContext
 from core.db.pool import transaction
 from core.llm.gateway import LLMGateway
 from core.memory.session import SessionStore
+from core.tools.base import merge_row_ids
 
 logger = logging.getLogger("agent")
 _tracer = otel_trace.get_tracer("agent.loop")  # no-op tracer until setup_tracing() runs
@@ -76,14 +77,6 @@ def _delimit_untrusted(payload: Any, nonce: str) -> str:
         f"{json.dumps(payload, default=str)}\n"
         f"<</TOOL_RESULT {nonce}>>"
     )
-
-
-def _merge_row_ids(acc: dict[str, list[int]], new: dict[str, list[int]] | None) -> None:
-    for table, ids in (new or {}).items():
-        bucket = acc.setdefault(table, [])
-        for row_id in ids:
-            if row_id not in bucket:
-                bucket.append(row_id)
 
 
 def _assistant_message(resp) -> dict:
@@ -237,7 +230,7 @@ async def run_turn(
                             )
                         else:
                             data = result.data if result.data is not None else {}
-                            _merge_row_ids(
+                            merge_row_ids(
                                 grounded, data.get("row_ids") if isinstance(data, dict) else None
                             )
                             payload = data
