@@ -177,6 +177,16 @@ would trigger building it.
 - **High availability, horizontal scaling, backup/DR.** The stack is a single-command local bring-up, not a
   resilient topology. Trigger: production traffic and a durability commitment for the Postgres system of
   record and its audit trail.
+- **Audit-write throughput.** Each audit write takes a per-transaction Postgres advisory lock on a fixed key
+  (`core/audit/writer.py`) so the read-last-row-then-INSERT that builds the `prev_hash` chain is atomic and the
+  hash-chain cannot fork under concurrency. This is correct and necessary at demo scale, and it is the one
+  genuine *global* concurrency ceiling: all audit writes serialize on that single lock regardless of how many
+  app replicas run, so audit-write throughput does not scale horizontally. It bounds only the audit INSERT, not
+  reads or tool execution. Trigger to revisit: real write load where that serialization becomes the
+  bottleneck — at which point the fork-safety currently held by the lock would move to a per-writer chaining
+  scheme (or a monotonic sequence with periodic anchoring), and the signed external chain-head anchor
+  ([ADR-0007](adr/0007-audit-trail.md)) is the related lever for keeping audit integrity intact as that scheme
+  changes. Not a defect — a designed-for ceiling and the first audit-path thing to revisit under load.
 
 ---
 

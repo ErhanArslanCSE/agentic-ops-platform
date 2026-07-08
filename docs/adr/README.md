@@ -32,6 +32,7 @@ tracked in the status docs.
 | [0008](0008-eval-stack.md) | Evaluation: tiered by determinism, audit-as-oracle gates, LLM-judge informs | Accepted |
 | [0009](0009-security-posture-containment.md) | Security posture: containment over content-filtering | Accepted |
 | [0010](0010-keycloak-auth-password-grant-public-client.md) | Keycloak auth: Direct Access (password) grant + public client | Accepted |
+| [0011](0011-audit-path-centralizing-primitives.md) | Audit-path shape: explicit per-branch writes now, centralizing primitives designed-for | Accepted |
 
 ## Template
 
