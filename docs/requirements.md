@@ -5,8 +5,8 @@ the **acceptance check** the eval set will use — deterministic against the aud
 is security-relevant. This is a demonstration project, so where a heavier spec would be over-documentation, I
 keep it to the testable statement and stop.
 
-**Repo state.** Skeleton stage — the tools, roles, Skill, and eval below are decided but not yet in the tree.
-Acceptance checks state what the eval asserts of a passing build — nothing here runs yet. For the quality
+**Repo state.** Built and running end-to-end via `docker compose up`. The acceptance checks below state what
+the eval asserts of the built system; the security-relevant ones run deterministically in CI. For the quality
 attributes behind these, see [`nfr.md`](nfr.md); for the design, [`architecture.md`](architecture.md) and
 [`adr/`](adr/).
 

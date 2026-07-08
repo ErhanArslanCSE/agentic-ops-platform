@@ -56,6 +56,8 @@ jobs:
 
       - name: Deterministic gate — RBAC matrix + tools + skill + role-mask + audit (LLM-free)
         run: uv run --frozen pytest -m integration -q
+        env:
+          APP_DATABASE_URL: postgresql://acme_app:acme_app-dev-throwaway@localhost:5432/acme
 
       - name: Audit hash-chain intact
         run: uv run --frozen python scripts/verify-audit-chain.py

@@ -6,7 +6,7 @@ answers them in a way that is seamless, secure, and auditable — RBAC enforced 
 boundary, every tool call written to an append-only, tamper-evident audit trail, and the LLM provider swappable between a
 cloud model and a self-hosted endpoint so data residency is a configuration choice.
 
-### Reviewer's five-minute path
+### Five-minute path
 
 Each beat links to **reproducible, deterministic** proof (no model needed):
 
@@ -19,9 +19,10 @@ Each beat links to **reproducible, deterministic** proof (no model needed):
 3. **Restraint, with reasons.** The [WON'T list](#what-i-deliberately-did-not-build) and the
    [security decline-list](#considered-and-rejected--security-each-with-the-trigger-to-revisit) — each item a
    reason + the trigger that would justify building it.
-4. **The seam is real, and falsifiable.** `core/` is domain-free, enforced by a CI grep
-   (`grep -ri "acme|customer|issue" core/` → zero hits) in [`.github/workflows/ci.yml`](./.github/workflows/ci.yml);
-   the files a new client swaps are in [`DOMAIN_PACK.md`](./DOMAIN_PACK.md).
+4. **The seam is real, and falsifiable.** `core/` is domain-free, enforced in CI by
+   [`scripts/check-core-seam.sh`](./scripts/check-core-seam.sh) (`make seam`), which greps `core/` for domain
+   terms (`acme|customer|issue`, PCRE so the OIDC term `issuer` is allowed) → zero hits; the files a new client
+   swaps are in [`DOMAIN_PACK.md`](./DOMAIN_PACK.md).
 5. **Data residency is one config line.** `LLM_PROVIDER` routes to **Google Gemini** (cloud — a US vendor, not
    sovereign) or a **self-hosted endpoint you control** (sovereign). See [Data flow & residency](#data-flow--residency).
 

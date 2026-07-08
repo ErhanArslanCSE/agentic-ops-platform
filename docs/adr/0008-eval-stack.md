@@ -10,7 +10,7 @@ that the right tool was chosen. Eval is also a Tier-1 surface in `../../RULES.md
 a real decision, not a default.
 
 The tension to resolve: LLM-judge scoring is useful for summary *quality*, but it is stochastic, and putting
-a stochastic judge in a blocking CI gate is the easiest thing for a reviewer to puncture.
+a stochastic judge in a blocking CI gate is the easiest thing to puncture.
 
 ## Decision
 
@@ -47,7 +47,7 @@ is wired & ready but not provisioned ([ADR-0004](0004-provider-layer-gateway.md)
 ## Consequences
 
 - The gate is deterministic (the audit table and a set comparison), so the "proven, not asserted" claim rests
-  on evidence a reviewer can re-run, not on a model's word.
+  on evidence anyone can re-run, not on a model's word.
 - Keeping the LLM-judge explicitly non-gating pre-empts the sharpest critique of eval-by-LLM; the trade-off
   is that summary *quality* is tracked as an advisory signal, not a hard pass/fail.
 - The results are a committed artifact (`eval/results/`) run live on Gemini; the harness is provider-agnostic

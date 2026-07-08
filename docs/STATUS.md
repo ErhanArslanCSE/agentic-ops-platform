@@ -15,11 +15,11 @@ self-hosted route is wired & ready but not provisioned. Per-component build stat
 
 | Area | Status |
 |---|---|
-| Design docs — architecture, ADRs 0001–0009, NFR, requirements | built |
+| Design docs — architecture, ADRs 0001–0011, NFR, requirements | built |
 | Claude Code environment — settings, hooks, commands, `secure-component` + `shippable-doc` skills | built |
 | Public-repo hygiene — LICENSE, README, `.env.example`, pre-commit, CI, SECURITY, CODEOWNERS | built |
 | Repo skeleton — `core/` + `domains/acme/` layout, the seam + grep CI check | built |
-| Compose scaffold — 6 services healthy, healthchecks + ordered startup, `/health` stubs | built |
+| Compose — 7 services healthy, per-image healthchecks + ordered startup | built |
 | Keycloak realm (import, 3 roles/users, password grant) + RS256 JWKS validation + forgery-rejection proof | built |
 | PostgreSQL schema + seed data (customers/issues/issue_updates/next_actions, escalation + injection fixtures) | built |
 | Audit trail — `audit_log`, INSERT-only grant, non-superuser `acme_app` (app-role immutability, `make audit-immutable`) | built |
@@ -34,6 +34,6 @@ self-hosted route is wired & ready but not provisioned. Per-component build stat
 | `/chat` API (identity from token, hard timeout) + minimal Jinja/HTMX UI (session-IDOR closed, autoescaped, RBAC trace) | built |
 | Observability — structured JSON tool logs + OTel spans (tool + LLM) + Phoenix; redaction in the export path (wrapping exporter) | built |
 | Eval — deterministic gate (RBAC matrix + role-mask + audit chain, LLM-free, CI-wired) + stochastic LLM cases (informational pass-rates) | built |
-| `docker compose up` — infra healthy today; app/MCP contents fill in per step | built (infra) |
+| `docker compose up` — full stack healthy, runs end-to-end | built |
 
 Related: [`../README.md`](../README.md) (overview + setup), [`architecture.md`](architecture.md) (design).

@@ -21,7 +21,7 @@ Use the **Direct Access (password) grant** behind a trivial form / token-paste b
 with `acme-app` as a **public** client (`publicClient: true`, `standardFlowEnabled: false`).
 
 - **Rejected — OIDC auth-code redirect:** it reintroduces the issuer/hostname/redirect-URI trap and adds
-  live-demo fragility on the hard-required component, for no grading benefit. Still satisfies "real auth, no
+  live-demo fragility on the hard-required component, for no functional benefit here. Still satisfies "real auth, no
   mock."
 - **Rejected — confidential client:** the client secret would have to live in both the committed
   `keycloak/realm.json` and `.env` (a drift point and a secret in git) while adding ~zero protection, because
