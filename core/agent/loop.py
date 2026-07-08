@@ -51,6 +51,11 @@ class AgentResult:
     grounded_row_ids: dict[str, list[int]] = field(default_factory=dict)
     tool_trace: list[dict[str, Any]] = field(default_factory=list)
     soft_error: bool = False
+    prompt_tokens: int | None = (
+        None  # per-turn LLM token usage (in / out / total), surfaced in the UI
+    )
+    completion_tokens: int | None = None
+    total_tokens: int | None = None
 
 
 def _to_openai_tools(mcp_tools: list) -> list[dict]:
@@ -147,6 +152,7 @@ async def run_turn(
     ]
     grounded: dict[str, list[int]] = {}
     trace: list[dict[str, Any]] = []
+    turn_prompt = turn_completion = turn_total = 0
 
     def remaining() -> float:
         return wall_clock_budget_s - (time.monotonic() - start)
@@ -180,10 +186,23 @@ async def run_turn(
                     # wait_for gives up). Outer wait_for aligns with the inner deadline. The only
                     # residual slack is the small per-call floor below when <1s of budget is left.
                     budget = max(remaining(), 1.0)
-                    resp = await asyncio.wait_for(
-                        asyncio.to_thread(gateway.chat, messages, tool_specs, deadline_s=budget),
-                        timeout=budget,
-                    )
+                    with _tracer.start_as_current_span("llm.chat") as llm_span:
+                        resp = await asyncio.wait_for(
+                            asyncio.to_thread(
+                                gateway.chat, messages, tool_specs, deadline_s=budget
+                            ),
+                            timeout=budget,
+                        )
+                        llm_span.set_attribute("llm.provider", _PROVIDER)
+                        if resp.prompt_tokens is not None:
+                            llm_span.set_attribute("llm.prompt_tokens", resp.prompt_tokens)
+                            turn_prompt += resp.prompt_tokens
+                        if resp.completion_tokens is not None:
+                            llm_span.set_attribute("llm.completion_tokens", resp.completion_tokens)
+                            turn_completion += resp.completion_tokens
+                        if resp.total_tokens is not None:
+                            llm_span.set_attribute("llm.total_tokens", resp.total_tokens)
+                            turn_total += resp.total_tokens
                 except asyncio.TimeoutError:
                     return soft(
                         "Sorry — that took too long to answer. Please try again.", "wall_clock"
@@ -204,7 +223,14 @@ async def run_turn(
                         await asyncio.to_thread(session_store.save, user_id, session_id, messages)
                     except Exception as exc:  # noqa: BLE001
                         logger.warning("session save failed (answer still returned): %s", exc)
-                    return AgentResult(answer=answer, grounded_row_ids=grounded, tool_trace=trace)
+                    return AgentResult(
+                        answer=answer,
+                        grounded_row_ids=grounded,
+                        tool_trace=trace,
+                        prompt_tokens=turn_prompt or None,
+                        completion_tokens=turn_completion or None,
+                        total_tokens=turn_total or None,
+                    )
 
                 messages.append(_assistant_message(resp))
                 for call in resp.tool_calls:

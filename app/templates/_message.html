@@ -21,7 +21,7 @@
     {% endif %}
 
     <div class="trace">
-      <div class="trace-label">Tool calls · authorized server-side · provider {{ result.provider }} · {{ result.latency_ms }} ms</div>
+      <div class="trace-label">Tool calls · authorized server-side · provider {{ result.provider }} · {{ result.latency_ms }} ms{% if result.tokens %} · {{ result.tokens }} tok ({{ result.prompt_tokens }} in / {{ result.completion_tokens }} out){% endif %}</div>
       {% if result.tool_calls %}
         <ol>
           {% for call in result.tool_calls %}

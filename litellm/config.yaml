@@ -12,6 +12,12 @@
 model_list:
   # Cloud route. Pinned to gemini-2.5-flash-lite: it does correct function-calling and,
   # unlike 2.5-flash / 2.0-flash, is not quota-blocked on this project's key.
+  #
+  # ONE-LINE VENDOR SWAP: the alternate-vendor keys (ANTHROPIC_API_KEY / OPENAI_API_KEY) are
+  # already passed through to this service in docker-compose, so switching the cloud vendor is
+  # only the `model:` + `api_key:` lines below — no other change. For example, Claude:
+  #     model: anthropic/claude-sonnet-4-5
+  #     api_key: os.environ/ANTHROPIC_API_KEY
   - model_name: cloud
     litellm_params:
       model: gemini/gemini-2.5-flash-lite

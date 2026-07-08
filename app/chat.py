@@ -74,6 +74,9 @@ async def run_chat(caller: CallerContext, token: str, message: str, session_id: 
             "grounded_row_ids": {},
             "provider": PROVIDER,
             "latency_ms": int((time.monotonic() - start) * 1000),
+            "prompt_tokens": None,
+            "completion_tokens": None,
+            "tokens": None,
             "soft_error": True,
         }
     return {
@@ -82,5 +85,8 @@ async def run_chat(caller: CallerContext, token: str, message: str, session_id: 
         "grounded_row_ids": result.grounded_row_ids,
         "provider": PROVIDER,
         "latency_ms": int((time.monotonic() - start) * 1000),
+        "prompt_tokens": result.prompt_tokens,
+        "completion_tokens": result.completion_tokens,
+        "tokens": result.total_tokens,
         "soft_error": result.soft_error,
     }

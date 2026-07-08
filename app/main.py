@@ -162,12 +162,39 @@ async def chat(
 # --------------------------------------------------------------------------- #
 # UI (shell only)
 # --------------------------------------------------------------------------- #
+def _ops_links() -> list[dict[str, str]]:
+    """Operator-console quick-links for the UI header — OFF by default, shown only when OPS_LINKS
+    is truthy. A dev/demo convenience, never part of the user experience or the RBAC model; the
+    consoles are self-hosted on the host and the URLs are overridable for other deployments."""
+    if os.environ.get("OPS_LINKS", "").strip().lower() not in ("1", "true", "yes", "on"):
+        return []
+    return [
+        {
+            "label": "Traces · Phoenix",
+            "url": os.environ.get("PHOENIX_UI_URL", "http://localhost:16006"),
+        },
+        {
+            "label": "Auth · Keycloak",
+            "url": os.environ.get("KEYCLOAK_UI_URL", "http://localhost:18080/admin/"),
+        },
+        {
+            "label": "Gateway · LiteLLM",
+            "url": os.environ.get("LITELLM_UI_URL", "http://localhost:14000/ui/"),
+        },
+    ]
+
+
 @app.get("/", response_class=HTMLResponse)
 def index(request: Request, caller: CallerContext | None = Depends(_ui_caller)) -> HTMLResponse:
     return templates.TemplateResponse(
         request,
         "index.html",
-        {"caller": caller, "session_id": secrets.token_hex(8), "provider": PROVIDER},
+        {
+            "caller": caller,
+            "session_id": secrets.token_hex(8),
+            "provider": PROVIDER,
+            "ops_links": _ops_links(),
+        },
     )
 
 

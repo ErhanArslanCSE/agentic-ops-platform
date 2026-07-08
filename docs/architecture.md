@@ -138,7 +138,8 @@ the security-valuable ones: a refusal is recorded evidence, not a gap.
 ## 5. Observability
 
 The agent and tool calls are instrumented with OpenTelemetry and viewed in Arize Phoenix (one container).
-LLM cost is surfaced from the LiteLLM gateway rather than re-derived.
+Per-call token usage (prompt / completion) is surfaced in-app on the trace + OTel spans; the USD cost is
+computed at the LiteLLM gateway and read from there (its headers / UI), not re-derived in the app.
 
 The load-bearing detail: **redaction runs in the export path, before spans leave the process for Phoenix** —
 a wrapping span exporter (or the instrumentor's trace-config masking), *not* a `SpanProcessor.on_end` hook.

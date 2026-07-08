@@ -39,6 +39,9 @@
     .provider-chip { font-size: .68rem; font-weight: 600; padding: .12rem .5rem; border-radius: 999px; text-transform: uppercase; letter-spacing: .02em; }
     .provider-cloud { color: var(--warn); background: var(--warn-bg); }
     .provider-local { color: var(--allowed); background: var(--allowed-bg); }
+    .ops-bar { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; padding: .3rem .6rem; margin: .2rem 0 .5rem; font-size: .72rem; background: var(--surface-2); border: 1px dashed var(--border); border-radius: var(--radius); }
+    .ops-label { color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+    .ops-link { color: var(--accent); text-decoration: none; padding: .1rem .4rem; border: 1px solid var(--border); border-radius: .25rem; }
 
     /* chat */
     .canned { display: flex; flex-wrap: wrap; gap: .4rem; margin: .7rem 0; }
@@ -122,6 +125,12 @@
       </span>
     {% endif %}
   </header>
+  {% if ops_links %}
+  <div class="ops-bar">
+    <span class="ops-label">operator consoles · dev mode</span>
+    {% for link in ops_links %}<a class="ops-link" href="{{ link.url }}" target="_blank" rel="noopener">{{ link.label }}</a>{% endfor %}
+  </div>
+  {% endif %}
 
   {% if not caller %}
     <div class="card">
