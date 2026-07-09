@@ -10,7 +10,7 @@ calls — authentication, RBAC, SQL, secrets, and the audit trail — are the on
 
 ## In brief
 
-*This is the short account the assessment asks for. The four questions below are exactly the ones I need to answer about AI-tool use; I expand each with specific stories in person, and the detailed phase-by-phase log at the end is the evidence behind them.*
+*This is the short account of how AI tools were used. The four points below — what I delegated, how I reviewed and validated it, the errors I caught, and what I would not trust to AI in a regulated engagement — are the ones worth being able to answer; the detailed phase-by-phase log at the end is the evidence behind them.*
 
 **What I delegated, and why.** Scaffolding and boilerplate, first-draft SQL and tests, parallel code search and review, mechanical refactors, and the consolidation of this log. The AI was the fast typist and researcher; I kept the intent, the architecture, and every trust decision. The line I held: judgement can't be hard-gated, so anything that decides *what runs* or *who can see what* stayed a human checkpoint — the trust-boundary table below draws it exactly.
 

@@ -71,6 +71,19 @@ bound, a loosened assertion, a retry papering over a race — is a **Tier-1 deci
 shipped** as if it were the fix. The `root-cause` skill governs how a defect is diagnosed and fixed at its
 cause rather than where it surfaced.
 
+## Context & session discipline
+
+- **Durable artifacts are the memory — not the conversation.** `CLAUDE.md` / `RULES.md`, the ADRs, the
+  decision register, and the `AI_USAGE.md` journal are the source of truth. A new session — or a context that
+  has grown long or been compacted — re-grounds from these files, never from recalled conversation.
+- **Verify against the code, not from memory.** In a long context or after compaction, re-read the actual
+  file, function, or flag before acting on it; a recalled detail is a hypothesis to check, not a fact.
+- **Small, self-terminating units.** One focused change per commit, plan-per-phase, so no single step needs
+  the whole system held in context at once.
+- **Subagents get self-contained context.** A dispatched subagent is handed the exact files/paths, the
+  inherited contract, its specific task, and a return contract — never a dependency on the parent's
+  conversation history.
+
 ## Installed tooling
 
 **Third-party plugins / marketplaces: none installed.** Evaluated the Claude Code plugin ecosystem
