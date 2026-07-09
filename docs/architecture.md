@@ -233,24 +233,29 @@ swappable client pack — and MCP is the runtime boundary between them: the agen
 over the protocol, while the tool *definitions* live entirely in the client pack.
 
 ```mermaid
+%%{init: {'theme':'base','themeVariables':{'fontSize':'15px'}}}%%
 flowchart LR
-  subgraph core["core/ — reusable, domain-free"]
-    LOOP["agent loop<br/>(knows no tools)"]
-    MCPS["MCP server<br/>RBAC enforcement + audit"]
-    MACH["gateway · skills runner · rag · db<br/>audit · memory · observability · eval"]
+  subgraph CORE["core/ — reusable machinery · domain-free · never names a client"]
+    direction TB
+    C1["agent/ · llm/ · rag/ · skills/ (runner)"]:::core
+    C2{{"mcp/ + auth/ — RBAC enforcement point<br/>JWT validation · role check · audit"}}:::enforce
+    C3["db/ · audit/ · memory/ · observability/ · eval/ · tools/"]:::core
   end
-  subgraph pack["domains/acme/ — the swappable client pack"]
-    TOOLS["tools/<br/>definitions + required_roles"]
-    SKILLS["skills/"]
-    DATA["schema.sql · seed.sql"]
-    PROMPTS["prompts/system.md"]
-    REALM["keycloak/realm.json"]
+  subgraph PACK["domains/acme/ (+ keycloak/realm.json) — swappable client pack"]
+    direction TB
+    P1["tools/ — definitions + required_roles<br/>(the RBAC matrix)"]:::pack
+    P2["skills/ · prompts/system.md · sla_policy.py"]:::pack
+    P3[("schema.sql · seed.sql")]:::packstore
+    P4["keycloak/realm.json — roles + users"]:::packalt
   end
-  LOOP -->|"list_tools / call_tool<br/>(MCP protocol · forward the token)"| MCPS
-  MCPS -->|"loads the DOMAIN pack"| TOOLS
-  MCPS --> SKILLS
-  TOOLS -->|"SQL"| DATA
-  core -.->|"import domains.&lcub;DOMAIN&rcub; only · no core file hardcodes a domain string (make seam)"| pack
+  CORE ==>|"MCP protocol at runtime:<br/>list_tools / call_tool · forward the token"| PACK
+  CORE -.->|"import domains.&lcub;DOMAIN&rcub; — the ONLY compile-time coupling · make seam (CI)"| PACK
+  linkStyle 0 stroke:#b8860b,stroke-width:3.5px
+  classDef core fill:#eef2ff,stroke:#5b6bb0,color:#26306b
+  classDef enforce fill:#fff3cd,stroke:#c79100,color:#5f4500,stroke-width:3px
+  classDef pack fill:#e9f7ef,stroke:#27ae60,color:#145a32
+  classDef packstore fill:#e6f0fb,stroke:#2f6fb0,color:#123a5e
+  classDef packalt fill:#f4ecf7,stroke:#8e44ad,color:#4a235a
 ```
 
 The two halves move independently: swap the LLM or the whole agent loop without touching a tool; swap the

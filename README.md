@@ -12,28 +12,55 @@
 A FastAPI app runs a hand-rolled agent loop that reasons over typed tools exposed by a custom MCP server — the RBAC enforcement point. Who it is for: internal ops/sales/support staff of a single enterprise tenant. What is different: authorization is deterministic server-side code at the tool boundary (never the LLM's judgement), every tool call writes one row to an append-only, tamper-evident audit trail, and the model provider is swappable between cloud and self-hosted by one config line — the same code deploys against a controlled endpoint, so provisioning that endpoint is what makes data residency real.
 
 ```mermaid
+%%{init: {'theme':'base','themeVariables':{'fontSize':'15px'}}}%%
 flowchart LR
-  U[Staff browser] -->|HttpOnly cookie / Bearer| APP[FastAPI app<br/>chat + HTMX UI]
-  APP -->|password grant + JWKS validate| KC[Keycloak<br/>RS256 JWTs]
-  APP --> LOOP[Hand-rolled agent loop<br/>tool output = UNTRUSTED data]
-  LOOP -->|chat completions| GW[LiteLLM gateway<br/>one endpoint · chat + embed routes]
-  GW -->|LLM_PROVIDER=cloud| GEM[Google Gemini<br/>EXTERNAL · US vendor · NOT sovereign]
-  GW -.->|LLM_PROVIDER=local| SELF[Self-hosted OpenAI-compatible<br/>you control · wired, not provisioned]
-  LOOP ==>|forward the TOKEN, not the role| MCP{{MCP server — ENFORCEMENT POINT<br/>re-validate JWT · RBAC check · 1 audit row/call}}
-  MCP -.->|JWKS re-validate| KC
-  MCP --> PG[(PostgreSQL + pgvector<br/>system of record · append-only audit · RAG corpus)]
-  MCP -->|embed the RAG query| GW
-  GW -->|embeddings · always local| OLL[Ollama<br/>nomic-embed-text]
-  APP -.->|identity read-model upsert| PG
-  APP --> RD[(Redis<br/>ephemeral session · never authz)]
-  EMB[embedder<br/>one-shot at startup] -.->|embed corpus| GW
-  EMB -.->|write vectors| PG
-  APP -->|OTel spans| RED[Redacting exporter<br/>scrub secrets/PII BEFORE export]
-  MCP -->|OTel spans| RED
-  RED --> PHX[Arize Phoenix]
+  subgraph EDGE["Application"]
+    direction TB
+    APP["FastAPI app + agent loop<br/>chat · HTMX UI"]:::svc
+    RD[("Redis<br/>session · never authz")]:::store
+  end
+  subgraph SEC["Security + data — the trust boundary"]
+    direction TB
+    KC["Keycloak<br/>RS256 JWT"]:::svc
+    MCP{{"MCP server — ENFORCEMENT POINT<br/>re-validate JWT (JWKS)<br/>RBAC: role vs required_roles<br/>1 audit row / call"}}:::enforce
+    PG[("PostgreSQL + pgvector<br/>records · audit · RAG corpus")]:::store
+  end
+  subgraph MODEL["Model plane — one gateway"]
+    direction TB
+    GW["LiteLLM gateway<br/>chat + embed routes"]:::svc
+    GEM["Gemini<br/>cloud · not sovereign"]:::ext
+    OLL["Ollama<br/>embeddings · local"]:::svc
+    SELF["Self-hosted<br/>wired, not provisioned"]:::extdim
+  end
+  subgraph OBS["Observability"]
+    direction TB
+    RED["Redacting exporter<br/>scrub PII before export"]:::obs
+    PHX["Phoenix"]:::obs
+  end
+  U([Staff browser]) ==>|cookie / bearer| APP
+  APP ==>|call_tool · forward token| MCP
+  MCP ==>|parameterised SQL · 1 audit row| PG
+  APP -->|session| RD
+  APP -->|login + JWKS| KC
+  MCP -->|re-validate JWKS| KC
+  APP -->|chat| GW
+  MCP -->|embed query| GW
+  GW -->|cloud| GEM
+  GW -->|local| OLL
+  GW -.->|local, wired| SELF
+  APP -->|OTel| RED
+  MCP -->|OTel| RED
+  RED --> PHX
+  linkStyle 0,1,2 stroke:#b8860b,stroke-width:4px
+  classDef svc fill:#eef2ff,stroke:#5b6bb0,color:#26306b
+  classDef store fill:#e6f0fb,stroke:#2f6fb0,color:#123a5e
+  classDef enforce fill:#fff3cd,stroke:#c79100,color:#5f4500,stroke-width:3px
+  classDef ext fill:#fdecea,stroke:#c0392b,color:#7b241c
+  classDef extdim fill:#f4f6f7,stroke:#95a5a6,color:#566573
+  classDef obs fill:#e9f7ef,stroke:#27ae60,color:#145a32
 ```
 
-*The full runtime topology, end to end. The request lifecycle is narrated in [§ Architecture](#architecture--the-request-lifecycle); the `core/` ↔ `domains/` seam is drawn in [`docs/architecture.md`](docs/architecture.md).*
+*The runtime topology, end to end. The **bold gold path** is one request — browser → app → the **MCP enforcement point** → Postgres. Two off-request-path pieces are omitted for clarity: the one-shot `embedder` (builds the RAG corpus at startup) and the login-time identity-mirror write to Postgres. The request lifecycle is stepped through in [§ Architecture](#architecture--the-request-lifecycle); the `core/` ↔ `domains/` seam is drawn in [`docs/architecture.md`](docs/architecture.md).*
 
 ## Quickstart
 
