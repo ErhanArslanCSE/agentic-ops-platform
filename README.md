@@ -20,7 +20,7 @@ flowchart LR
   GW -->|LLM_PROVIDER=cloud| GEM[Google Gemini<br/>EXTERNAL · US vendor · NOT sovereign]
   GW -.->|LLM_PROVIDER=local| SELF[Self-hosted OpenAI-compatible<br/>you control · wired, not provisioned]
   LOOP ==>|forward the TOKEN, not the role| MCP{{MCP server — ENFORCEMENT POINT<br/>re-validate JWT · RBAC check · 1 audit row/call}}
-  KC -.JWKS.-> MCP
+  MCP -.->|JWKS re-validate| KC
   MCP --> PG[(PostgreSQL + pgvector<br/>system of record · append-only audit · RAG corpus)]
   MCP -->|embed the RAG query| GW
   GW -->|embeddings · always local| OLL[Ollama<br/>nomic-embed-text]
