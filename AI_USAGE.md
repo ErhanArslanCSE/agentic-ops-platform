@@ -83,7 +83,7 @@ escalation to be **root-caused**, never shipped as "the fix."
 
 **Adversarial agent teams, not single-shot prompts.** For the calls where one generation isn't enough — the
 framework/scope forks early on, and the review of these shippable docs and diagrams — I ran *independent
-agent juries*: several agents arguing opposing lenses (security, UX, technical-accuracy, a cold panel-reader),
+agent juries*: several agents arguing opposing lenses (security, UX, technical-accuracy, a cold outside reader),
 then a synthesis. Where they disagreed, they surfaced errors a single pass would have shipped.
 
 **Standing-state audit.** Beyond reviewing each diff, a periodic whole-repo `/audit` swept for drift that no
