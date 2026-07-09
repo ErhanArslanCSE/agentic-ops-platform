@@ -20,28 +20,74 @@ calls — authentication, RBAC, SQL, secrets, and the audit trail — are the on
 
 **What I would NOT trust to AI without human oversight — in a client engagement.** The security-critical surfaces, owned by hand every time: authentication and token validation, the RBAC authorization rules, any SQL touching client data, secrets, and the audit trail. In a regulated client engagement I'd hold a firmer line still — I would not let an AI tool make the final authorization or data-exposure call, touch production data or migrations or destructive git history, sign off the release, or author the client-facing judgement (the trade-offs and the risk posture) unreviewed. AI accelerates the build; a human stays accountable for what the client is accountable for.
 
-## How AI was used — the loop and the trust boundary
+## How AI was used — a governed, risk-tiered loop
 
-The method wasn't ad-hoc. Every change ran the same governed loop — the same discipline the platform
-enforces at runtime (authorization at the tool boundary, an append-only audit trail, grounding by
-construction), applied to *how it was built*. The AI is the typist and the researcher; I own the intent, the
-trust decisions, and every sign-off. Verification is by **running**, never by reading a diff.
+The method wasn't ad-hoc. Every change ran the same governed loop — and it is deliberately the *same
+discipline the platform enforces at runtime* (authorization at the tool boundary, an append-only audit
+trail, grounding by construction), turned inward onto *how the system was built*. The AI is the fast typist
+and researcher; I own the intent, the trust decisions, and every sign-off. Verification is by **running**,
+never by reading a diff.
 
 ```mermaid
+%%{init: {'theme':'base','themeVariables':{'fontSize':'14px'}}}%%
 flowchart TD
-  C["Contract<br/>CLAUDE.md + RULES.md<br/>the spec every step inherits"] --> P
-  P["Plan<br/>then STOP for my approval"] --> PF
-  PF["Pre-flight skills auto-fire<br/>secure-component · root-cause"] --> B
-  B["AI builds code / docs<br/>PostToolUse: ruff --fix + black"] --> R
-  R["Independent adversarial review<br/>code-reviewer · /review · audit team<br/>flags, never fixes"] --> V
-  V["Verify by RUNNING<br/>/verify: pre-commit + tests<br/>/rbac-check: live matrix + audit oracle"] --> G
-  G{"pre-commit HARD GATE<br/>ruff · black · gitleaks · conventional<br/>core-seam · no-unsafe-templates · unit"}
-  G -->|fail| B
-  G -->|pass| CM["Commit<br/>conventional · one focused change"]
-  CM --> J["Journal: the AI_USAGE.md entry<br/>AI consolidates, I own the judgement"]
-  J --> HP["Hold<br/>I run the final live gates + push"]
-  A["/audit<br/>periodic standing-state sweep"] -. drift .-> PF
+  C["Contract — CLAUDE.md + RULES.md<br/>inherited by every step + subagent"]:::spec --> P
+  P["Plan the change<br/>multi-file → STOP for approval"]:::step --> T{"Triage by the riskiest<br/>surface it touches"}
+  T -->|"Tier 0 · routine<br/>(no dialectic, still gated)"| PF
+  T -->|"Tier 1"| D["Thesis → Antithesis → Synthesis<br/>+ read-only code-reviewer (flags, never fixes)<br/><i>auth·RBAC·SQL·secrets · audit·MCP·eval·design</i>"]:::review
+  T -->|"Tier 2 · architecture fork"| S2["STOP · surface options + recommendation<br/>human decides"]:::stop
+  D --> PF
+  S2 --> PF
+  PF["pre-flight skills fire<br/>secure-component · root-cause"]:::pre --> B
+  B["AI builds code / docs<br/>PostToolUse auto-format"]:::step --> V["Verify by RUNNING<br/>/verify · /rbac-check<br/>live matrix + audit oracle"]:::step
+  V --> G{"pre-commit HARD GATE<br/>lint·secrets·core-seam·unsafe-templates·unit"}
+  G -->|"fail · symptom-only fix?"| S1["anti-workaround STOP<br/>root-cause it"]:::stop
+  S1 -->|"escalate as Tier 1"| D
+  G -->|pass| CM["Commit · conventional · one focused change"]:::step
+  CM --> J["Journal — the AI_USAGE.md entry<br/>AI consolidates · I own the judgement"]:::step
+  J --> H["Hold — I run the final live gates + push"]:::human
+  AUD["/audit — whole-repo standing-state sweep"]:::step -. drift .-> P
+  HS["Human owns: auth · RBAC · SQL · secrets · audit · release"]:::human -. sign-off .-> CM
+  classDef spec fill:#ede7f6,stroke:#5e35b1,color:#311b92
+  classDef step fill:#eef2ff,stroke:#5b6bb0,color:#26306b
+  classDef review fill:#e9f7ef,stroke:#27ae60,color:#145a32
+  classDef pre fill:#fdf2e9,stroke:#ca6f1e,color:#7e3b08
+  classDef stop fill:#fdecea,stroke:#c0392b,color:#7b241c,stroke-width:2px
+  classDef human fill:#fef9e7,stroke:#b7950b,color:#7d6608
 ```
+
+*Standing rules at every STOP: stop on genuine uncertainty, never guess · report + approve at every STOP ·
+Tier 0 is the baseline under all tiers · AI drafts, human owns + signs off. Colour: purple = contract ·
+blue = AI process · green = dialectic · red = human STOP · orange = triage / gate / pre-flight ·
+yellow = human-owned.*
+
+**Risk-tiered review — the core of it.** Not every change deserves the same scrutiny, and the
+security-critical ones deserve far more. So each change was handled at the tier of its *riskiest* surface,
+and higher tiers only ever add review — they never remove a lower tier's gates:
+
+- **Tier 0 — every change.** The standing gates: `pre-commit` (format, lint, secret-scan, the `core/`↔`domains/`
+  seam, unit tests) and auto-format on write. Any change spanning more than one file got a written plan and a
+  **STOP** for my approval before a line was written.
+- **Tier 1 — any sensitive or design surface** (auth, RBAC, SQL, secrets, the audit trail, the MCP boundary,
+  eval, or any non-trivial design choice). Before I accepted it, I ran a recorded **Thesis → Antithesis →
+  Synthesis** skeptic pass: I made the AI argue the *strongest case that the change was wrong, unsafe, or
+  incomplete* — the bypass, the missing deny-path, the injection vector, the config that can drift — and only
+  then decided what actually ships. A read-only `code-reviewer` subagent gave the security/correctness lens;
+  it flags, it never fixes.
+- **Tier 2 — an architecture fork with real alternatives.** I did not let the AI decide alone: STOP, surface
+  the options each with its trade-off and a recommendation, and I make the call.
+
+**No workarounds.** A fix was held to the same bar as a feature. A symptom-suppressing patch — a swallowed
+exception, a widened bound, a loosened assertion, a retry papering over a race — was treated as a Tier-1
+escalation to be **root-caused**, never shipped as "the fix."
+
+**Adversarial agent teams, not single-shot prompts.** For the calls where one generation isn't enough — the
+framework/scope forks early on, and the review of these shippable docs and diagrams — I ran *independent
+agent juries*: several agents arguing opposing lenses (security, UX, technical-accuracy, a cold panel-reader),
+then a synthesis. Where they disagreed, they surfaced errors a single pass would have shipped.
+
+**Standing-state audit.** Beyond reviewing each diff, a periodic whole-repo `/audit` swept for drift that no
+single change introduced — architecture-conformance, duplication, and the security surfaces.
 
 Where the line sits — what I delegated, what I verified by hand, and what I never handed to the AI:
 
@@ -49,8 +95,11 @@ Where the line sits — what I delegated, what I verified by hand, and what I ne
 |---|---|---|
 | Scaffolding & boilerplate · doc drafts · parallel search & review · test generation · mechanical refactors · consolidating this log | Architecture decisions · every RBAC diff · eval interpretation · the trade-off calls · the plan itself — reviewed and owned before they landed | **Auth, RBAC, SQL, secrets, the audit trail** — read and owned by hand · destructive git history · the release / push · the first-person judgement recorded in this log |
 
-The one rule that holds it together: judgement can't be hard-gated, so every checkpoint above is a deliberate
-stop where I decide, and everything else is a machine-checkable rule.
+None of this is exotic — it maps closely onto how the industry now recommends building with agentic tools: a
+written contract (`CLAUDE.md` + `RULES.md`) inherited by every step and every subagent, small focused
+changes, verification by *running* rather than by reading a diff, subagents for review, and machine-checkable
+gates. The one addition I treat as non-negotiable in a regulated context: **judgement can't be hard-gated**,
+so every checkpoint above is a deliberate human stop, and everything else is a rule a machine enforces.
 
 ## How I verified — commands & tests
 
