@@ -193,6 +193,23 @@ endpoint is not stood up in this build.
   high range chosen so the stack never collides with services on the standard ports). If you change the
   published port, point it there: `APP_DATABASE_URL=postgresql://acme_app:acme_app-dev-throwaway@localhost:<port>/acme make test`.
 
+### Running the checks
+
+Everything runs against the live stack — bring it up first (`docker compose up` / `make up`). All are `make` targets:
+
+| Command | What it runs |
+|---|---|
+| `make test` | Integration tests against the live stack (auth, the RBAC tool boundary, MCP, audit, grounding). |
+| `make uat` | End-to-end acceptance — ~126 scenarios across all 3 roles and every capability, over the MCP boundary + `/ui/chat`. Needs a **pristine seed**: run `make reset && make embed` first. |
+| `make eval` | The stochastic LLM eval (5–10 questions, N runs/case) → `eval/results/matrix.{md,json}`. **Informational, never a gate** — the audit trail gates; the model only informs. |
+| `make rbac-check` | The deterministic 36-cell role×tool matrix (LLM-free) — prints the real `audit_log` rows (ALLOWED / DENIED / AUTH_FAILED). |
+| `make demo` | The headline RBAC contrast: `sales` DENIED vs `admin` ALLOWED, side by side, proven against the audit table. |
+| `make audit-immutable` | Proves the app role is INSERT-only on `audit_log` (UPDATE / DELETE / TRUNCATE denied). |
+| `make verify-audit-chain` | Verifies the `prev_hash` hash-chain is intact (or localises a break). |
+| `make seam` | Proves `core/` is domain-free — no domain term leaks into the reusable core. |
+
+**Data lifecycle:** `make reset` rebuilds the DB from `schema.sql` + `seed.sql` (drops the volume); `make seed` re-applies the seed idempotently; `make embed` (re)builds the local RAG embeddings. Embeddings also build automatically on a fresh `docker compose up` (the one-shot `embedder` service).
+
 ## Observability & how to inspect
 
 Everything is **self-hosted** — there is no external SaaS dashboard to log into. Each component ships as a

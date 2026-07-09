@@ -16,6 +16,38 @@ Each phase records:
 The decisions and evaluations are mine; the AI did the writing-up and consolidation. The security-critical
 calls — authentication, RBAC, SQL, secrets, and the audit trail — are the ones I own most directly.
 
+## How AI was used — the loop and the trust boundary
+
+The method wasn't ad-hoc. Every change ran the same governed loop — the same discipline the platform
+enforces at runtime (authorization at the tool boundary, an append-only audit trail, grounding by
+construction), applied to *how it was built*. The AI is the typist and the researcher; I own the intent, the
+trust decisions, and every sign-off. Verification is by **running**, never by reading a diff.
+
+```mermaid
+flowchart TD
+  C["Contract — CLAUDE.md + RULES.md · the spec every step inherits"] --> P
+  P["Plan → STOP for my approval"] --> PF
+  PF["Pre-flight skills auto-fire · secure-component · root-cause"] --> B
+  B["AI builds code/docs · PostToolUse ruff --fix + black"] --> R
+  R["Independent adversarial review · code-reviewer · /review · audit team — flags, never fixes"] --> V
+  V["Verify by RUNNING · /verify (pre-commit + tests) · /rbac-check (live matrix + audit oracle)"] --> G
+  G{"pre-commit HARD GATE · ruff · black · gitleaks · conventional · core-seam · no-unsafe-templates · unit"}
+  G -->|fail| B
+  G -->|pass| CM["Commit — conventional, one focused change at a time"]
+  CM --> J["Journal — the AI_USAGE.md entry · AI consolidates, I own the judgement"]
+  J --> HP["Hold — I run the final live gates + push"]
+  A["/audit — periodic standing-state sweep"] -. drift .-> PF
+```
+
+Where the line sits — what I delegated, what I verified by hand, and what I never handed to the AI:
+
+| Delegated to the AI | AI-drafted, I verified | Never trusted to the AI |
+|---|---|---|
+| Scaffolding & boilerplate · doc drafts · parallel search & review · test generation · mechanical refactors · consolidating this log | Architecture decisions · every RBAC diff · eval interpretation · the trade-off calls · the plan itself — reviewed and owned before they landed | **Auth, RBAC, SQL, secrets, the audit trail** — read and owned by hand · destructive git history · the release / push · the first-person judgement recorded in this log |
+
+The one rule that holds it together: judgement can't be hard-gated, so every checkpoint above is a deliberate
+stop where I decide, and everything else is a machine-checkable rule.
+
 ---
 
 ## 2026-07-06 — Environment bootstrap
