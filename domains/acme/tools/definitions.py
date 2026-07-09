@@ -344,19 +344,48 @@ def escalate_issue(caller: CallerContext, issue_id: int, reason: str) -> ToolRes
 def add_issue_update(caller: CallerContext, issue_id: int, note: str) -> ToolResult:
     """WRITE (support/admin at the boundary): append a free-text update note to an issue, stamped
     with the acting user. The note is capped server-side at `_MAX_NOTE_LEN`. A missing issue is a
-    clean not-found."""
+    clean not-found.
+
+    Idempotent on identical content: if the issue's MOST-RECENT note is byte-identical to this one,
+    it is treated as a replay (e.g. a weak model re-issuing a prior turn's write when answering a
+    follow-up READ) and returns a clean no-op citing the existing note — never a duplicate INSERT.
+    A different note, or the same text after later activity, still appends. This is the deterministic
+    backstop behind the prompt's read/write discipline: an accidental repeat cannot corrupt the
+    record with a duplicate note (mirrors escalate_issue's null->set idempotency)."""
     issue = fetch_one("SELECT 1 FROM issues WHERE id = %s", (issue_id,))
     if issue is None:
         return ToolResult(found=False, data={"issue_id": issue_id}, error="no such issue")
     author = caller.username or caller.user_id
     capped = (note or "")[:_MAX_NOTE_LEN]
+    latest = fetch_one(
+        "SELECT id, note FROM issue_updates WHERE issue_id = %s ORDER BY id DESC LIMIT 1",
+        (issue_id,),
+    )
+    if latest is not None and latest["note"] == capped:
+        # Replay of the current latest note — no second INSERT; cite the note already on record.
+        return ToolResult(
+            data={
+                "id": latest["id"],
+                "issue_id": issue_id,
+                "author": author,
+                "note": capped,
+                "already_recorded": True,
+            },
+            row_ids={"issues": [issue_id], "issue_updates": [latest["id"]]},
+        )
     rows = execute(
         "INSERT INTO issue_updates (issue_id, author, note) VALUES (%s, %s, %s) RETURNING id",
         (issue_id, author, capped),
     )
     new_id = rows[0]["id"]
     return ToolResult(
-        data={"id": new_id, "issue_id": issue_id, "author": author, "note": capped},
+        data={
+            "id": new_id,
+            "issue_id": issue_id,
+            "author": author,
+            "note": capped,
+            "already_recorded": False,
+        },
         row_ids={"issues": [issue_id], "issue_updates": [new_id]},
     )
 

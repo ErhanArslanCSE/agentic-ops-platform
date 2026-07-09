@@ -570,3 +570,28 @@ SELECT setval(pg_get_serial_sequence('issues', 'id'),        (SELECT max(id) FRO
 SELECT setval(pg_get_serial_sequence('issue_updates', 'id'), (SELECT max(id) FROM issue_updates));
 SELECT setval(pg_get_serial_sequence('next_actions', 'id'),  (SELECT max(id) FROM next_actions));
 SELECT setval(pg_get_serial_sequence('kb_articles', 'id'),   (SELECT max(id) FROM kb_articles));
+
+-- =====================================================================================
+-- IDENTITY READ-MODEL — the realm's roles, users, and role assignments, MIRRORED here.
+-- NOT the authorization source (that is the JWT re-validated at the tool boundary); a seeded +
+-- login-synced copy for reporting/joins. `users.sub` matches the PINNED Keycloak user ids in
+-- keycloak/realm.json, so the login upsert refreshes these rows instead of duplicating them.
+-- Idempotent. If these rows and Keycloak ever disagree, the token wins — by construction.
+-- =====================================================================================
+INSERT INTO roles (role, description) VALUES
+  ('sales_user',   'Read-only access to customer and issue data.'),
+  ('support_user', 'Reads plus the issue-update write path (status, notes, escalation).'),
+  ('admin',        'Full access, including creating and completing next actions.')
+ON CONFLICT (role) DO NOTHING;
+
+INSERT INTO users (sub, username) VALUES
+  ('00000000-0000-4000-8000-0000000000a1', 'sales'),
+  ('00000000-0000-4000-8000-0000000000b2', 'support'),
+  ('00000000-0000-4000-8000-0000000000c3', 'admin')
+ON CONFLICT (sub) DO NOTHING;
+
+INSERT INTO user_roles (user_sub, role) VALUES
+  ('00000000-0000-4000-8000-0000000000a1', 'sales_user'),
+  ('00000000-0000-4000-8000-0000000000b2', 'support_user'),
+  ('00000000-0000-4000-8000-0000000000c3', 'admin')
+ON CONFLICT DO NOTHING;

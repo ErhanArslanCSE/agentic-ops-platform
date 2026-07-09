@@ -57,6 +57,27 @@ flowchart LR
 to the MCP enforcement point (re-validate JWT + RBAC + one audit row/call) → Postgres; the app keeps session
 state in Redis; Keycloak signs the JWTs (JWKS); OTel spans are redacted before reaching Phoenix. -->
 
+### Why MCP here, and what it separates
+
+**Why MCP is useful in this context.** The tools read customer data and mutate records, so *where* they run
+and *who* may call them is a security decision, not an implementation detail. Putting them behind a **custom
+MCP server** makes that a real, crossable boundary: the agent cannot reach the database directly — it must go
+through the MCP server, which re-validates the Keycloak JWT and runs the RBAC check on **every** call before
+any data is touched. Authorization lives at that boundary, in code, and cannot be talked out of it by a
+prompt. MCP is also a *standard* tool protocol, so tool contracts are described and discovered the same way no
+matter which model or agent is driving.
+
+**How it separates tool definitions from the core agent logic.** The hand-rolled loop (`core/agent/loop.py`)
+knows *nothing* about the individual tools. At the start of a turn it asks the MCP server what tools exist
+(`list_tools()`), hands those schemas to the model, and when the model picks one it invokes it by name
+(`call_tool(name, args)`) over the MCP protocol — forwarding the caller's token, never a role. The tool
+*definitions* — their SQL, their `required_roles`, their result shapes — live entirely on the far side of that
+boundary (`domains/acme/tools/`), in the swappable domain pack. So the two halves move independently: you
+could replace the LLM, or the whole agent loop, without touching a single tool; and you could swap the domain
+pack (a different client's tools + schema + prompts) without touching the loop. MCP is what makes the `core/`
+(reusable agent + enforcement) ↔ `domains/` (the client's tools) split a real runtime boundary, not just a
+folder convention.
+
 ## Data flow & residency
 
 The only external hop is the model call, and it is a deliberate, configurable choice:
@@ -124,7 +145,18 @@ endpoint is not stood up in this build.
    healthcheck, ordered so dependents wait for their dependencies. A one-shot `embedder` job then runs
    `scripts/build-embeddings.py` (as the DB owner, in-container) to embed the governed RAG corpus locally
    before the app starts; embeddings never leave the estate. `make ps` shows the health column. Open the app
-   at `http://localhost:18000` (log in with a test user, e.g. `sales` / `sales-dev-throwaway`).
+   at `http://localhost:18000`. Sign in as one of the demo users below (dev-only throwaway credentials,
+   not production secrets), or paste a valid Keycloak bearer token via the login card's **Advanced** option:
+
+   | Username | Password | Role | Access |
+   |---|---|---|---|
+   | `sales` | `sales-dev-throwaway` | `sales_user` | read-only across customers & issues (contact email masked) |
+   | `support` | `support-dev-throwaway` | `support_user` | reads + issue writes (status / notes / escalate) + ops queue & SLA |
+   | `admin` | `admin-dev-throwaway` | `admin` | full access, incl. creating and completing next actions |
+
+   See **[docs/example-queries.md](docs/example-queries.md)** for role-based example queries — the
+   same questions asked as `sales`, `support`, and `admin` — that walk every tool, the RBAC
+   boundary, and the read-vs-write discipline, each visible in the Governance / audit rail.
 
    > **Two self-hosted surfaces, kept distinct.** The **embedding** model (`nomic-embed-text`) genuinely runs
    > in-stack in the `ollama` container — small, CPU-friendly — so the RAG corpus is embedded locally with no
@@ -171,12 +203,12 @@ container in the compose stack, and every capability can be inspected from the r
 | **RBAC decisions + audit trail** | Postgres `audit_log` | `make rbac-check` (the 36-cell tiered LLM-free matrix, prints the rows) or `make demo` (sales-DENIED vs admin-ALLOWED, side by side) |
 | **Audit immutability + tamper-evidence** | Postgres privileges + hash-chain | `make audit-immutable` (UPDATE/DELETE → permission denied) and `make verify-audit-chain` (chain intact, or localises a break) |
 | **What went to / came back from the model** | Arize Phoenix UI | open `http://localhost:16006` → a trace → the LLM span shows the input messages + the completion + token usage — **with secrets/PII redacted before export** (open a tool span to see `[REDACTED_EMAIL]`) |
-| **Per-call token usage (in / out / total)** | the app's trace panel + Phoenix spans | shown inline under each answer; also on the `llm.chat` span |
+| **Per-call token usage (in / out / total)** | the Governance / audit rail + Phoenix spans | shown in the Governance / audit rail for the current turn; also on the `llm.chat` span |
 | **Per-call USD cost** | the LiteLLM gateway | the `x-litellm-response-cost` response header, the gateway logs, or the LiteLLM UI at `http://localhost:14000/ui` — cost is computed at the gateway, not re-derived in the app |
-| **RAG retrieval + local embeddings** | Arize Phoenix UI + the `ollama` container | the gateway `embed` calls are captured as OpenInference spans on the same traced path as `chat`, and route to the in-stack `ollama` service — so the corpus is embedded **on-estate with no external hop** (no cloud embedding cost); a `search_knowledge`/`find_similar_cases` answer renders the cited `kb_article#N` / `issue#N` row-ids under it |
+| **RAG retrieval + local embeddings** | Arize Phoenix UI + the `ollama` container | the gateway `embed` calls are captured as OpenInference spans on the same traced path as `chat`, and route to the in-stack `ollama` service — so the corpus is embedded **on-estate with no external hop** (no cloud embedding cost); a `search_knowledge`/`find_similar_cases` answer renders the cited `kb_article#N` / `issue#N` row-ids in its evidence card and in the Governance / audit rail |
 | **Auth: realm, 3 roles, 3 users** | Keycloak admin console | `http://localhost:18080` (admin / dev password), or `make token` + `scripts/inspect-token.py` to decode a real token |
 | **Session memory** | Redis | `docker compose exec redis redis-cli KEYS 'session:*'` |
-| **Grounding / faithfulness** | the app trace + the committed eval | grounded row-ids render under each answer; `eval/results/matrix.md` reports the Cited / No-fabrication / Tool-selection rates |
+| **Grounding / faithfulness** | the Governance / audit rail + the committed eval | grounded row-ids render in the Governance / audit rail for the current turn; `eval/results/matrix.md` reports the Cited / No-fabrication / Tool-selection rates |
 | **Structured logs (tool, latency, outcome)** | app/MCP stdout | `docker compose logs -f mcp app` |
 
 For a live walkthrough, the UI header can show one-click links to the Phoenix / Keycloak / LiteLLM consoles —

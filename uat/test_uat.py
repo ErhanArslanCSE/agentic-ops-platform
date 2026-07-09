@@ -9,7 +9,7 @@ Run:  make uat   (or: uv run --frozen pytest uat -m uat -p no:cacheprovider)
 Preconditions: the stack is up, PRISTINE seed (`make reset`), embeddings built (`make embed`),
 and the env exports APP_DATABASE_URL / KC_URL / MCP_URL / APP_URL (see the Makefile `uat` target).
 
-The single SCENARIOS table (built from the per-category modules) is what a reviewer reads to see
+The single SCENARIOS table (built from the per-category modules) is what anyone reads to see
 the whole matrix; each row is one parametrized case.
 """
 

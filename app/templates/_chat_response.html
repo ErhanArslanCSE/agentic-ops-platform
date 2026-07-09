@@ -1,0 +1,64 @@
+{# One /ui/chat turn, APPENDED to the conversation as a single .exchange (hx-swap="beforeend" into
+   #conversation) PLUS an out-of-band rebuild of the persistent governance rail (#audit-rail):
+     1. the CENTER exchange (this fragment's leading .exchange) -> appended to #conversation, so the
+        conversation flows downward and PERSISTS across turns (older exchanges stay visible);
+     2. the RIGHT governance rail -> hx-swap-oob="true" on #audit-rail, replaced to the CURRENT turn.
+   There is NO left "history" list any more — the center conversation IS the session record.
+   Everything is auto-escaped (model output AND tool/DB content are untrusted): an injected <script>
+   renders as inert text, never executes. Never use |safe. The role/entitlement gate for any action
+   affordance comes ONLY from the validated CallerContext via the presenter, never the form/message. #}
+
+<div class="exchange">
+  {# the user's question, echoed as autoescaped text in a right-aligned bubble #}
+  <div class="msg-user"><div class="bubble-user">{{ message }}</div></div>
+
+  {# the assistant turn: a one-line lead-in (narration, not a restatement of the table/card data),
+     then the clean typed evidence components, then a compact grounded/why affordance. The full
+     per-turn tool ledger lives in the governance rail on the right, never inline here. #}
+  <div class="msg-assistant">
+    {% if denied %}
+      <div class="answer-focal">
+        <div class="af-head"><span class="af-title">Blocked</span></div>
+        <div class="component notice notice-denied">✗ 403 — this session does not belong to you. The attempt was audited.</div>
+      </div>
+    {% else %}
+      <div class="assistant-lead"><p>{{ result.answer }}</p></div>
+      {% if result.soft_error %}
+        <div class="soft-banner">Model unavailable — answered without a fresh completion; the tool boundary
+          and audit still applied.</div>
+      {% endif %}
+
+      {# Server-projected typed components. Each is dispatched by a literal type -> partial map;
+         autoescape is ON; |safe is never used. `c` and `caller` propagate via the include context.
+         The evidence CARDS (tables, cards, notices) stack in a single column; the governed
+         action_buttons are grouped into ONE compact wrap-row below them, so many affordances read
+         as a toolbar rather than a stack of giant cells. The split is purely presentational —
+         entitlement is still decided per button in the presenter (F13). #}
+      {% if result.components %}
+        {% set _btns = result.components | selectattr('type', 'equalto', 'action_button') | list %}
+        {% set _cards = result.components | rejectattr('type', 'equalto', 'action_button') | list %}
+        {% if _cards %}
+        <div class="components">
+          {% for c in _cards %}{% include "_components/_dispatch.html" %}{% endfor %}
+        </div>
+        {% endif %}
+        {% if _btns %}
+        <div class="action-row">
+          {% for c in _btns %}{% include "_components/_dispatch.html" %}{% endfor %}
+        </div>
+        {% endif %}
+      {% endif %}
+
+      <details class="af-why">
+        <summary>✓ grounded · {{ result.tool_calls|length }} tool call{{ '' if result.tool_calls|length == 1 else 's' }} · Why?</summary>
+        <span class="grounded">Every tool call was authorized server-side at the tool boundary and written to the
+          append-only audit log — the full ledger, grounded rows and provider/token usage are in the
+          Governance / audit rail on the right.</span>
+      </details>
+    {% endif %}
+  </div>
+</div>
+
+{# ---- RIGHT (out-of-band): rebuild the persistent governance rail from THIS turn ---- #}
+{% set rail_oob = True %}
+{% include "_governance_rail.html" %}

@@ -166,11 +166,43 @@ async def run_turn(
     except Exception as exc:  # noqa: BLE001 — Redis unreachable/slow: degrade, don't crash
         logger.warning("session load failed, continuing without history: %s", exc)
         history = []
-    messages: list[dict] = [
-        {"role": "system", "content": system_prompt},
-        *history,
-        {"role": "user", "content": user_message[:_MAX_USER_MESSAGE]},
-    ]
+    # Prior turns are folded into a single REFERENCE-ONLY context block rather than replayed as live
+    # user/assistant turns, so the model sees exactly ONE actionable user message: the current one.
+    # This is the structural fix for multi-turn contamination — a weak model replaying earlier user
+    # turns as if still pending was re-firing their tools and blending denied/ambiguous/unfinished
+    # results into the new answer. As reference context the history still resolves follow-ups
+    # ("the other one", "escalate that"), but there is no prior "request" left for the model to redo.
+    # (What we PERSIST is the real turn list — see `_persist` — not this model-facing shape.)
+    user_msg = {"role": "user", "content": user_message[:_MAX_USER_MESSAGE]}
+    messages: list[dict] = [{"role": "system", "content": system_prompt}]
+    if history:
+        convo = "\n".join(
+            f"{'Assistant' if m.get('role') == 'assistant' else 'User'}: {m.get('content', '')}"
+            for m in history
+        )
+        messages.append(
+            {
+                "role": "system",
+                "content": (
+                    "Earlier conversation, for context. Rely on it to interpret the current message "
+                    "and to answer follow-ups that refer back to it ('the most recent one', 'the "
+                    "other one', 'that one'): READ whatever data you need to answer the CURRENT "
+                    "message, even if it means calling a tool you used before. The ONE thing not to "
+                    "do: re-run or retry an EARLIER request as if it were still open — a previous "
+                    "turn that was denied, ambiguous, or already answered is finished, so do not try "
+                    "to complete it now or fold its outcome into this answer. Focus on the current "
+                    "message:\n" + convo
+                ),
+            }
+        )
+    messages.append(user_msg)
+
+    def _persist(final_answer: str) -> list[dict]:
+        """The real conversation turns to store (prior history + THIS turn's user+assistant) — NOT
+        the model-facing `messages`, whose history is a reference system block + tool scaffolding.
+        SessionStore filters to user/assistant text, so tool turns never persist regardless."""
+        return [*history, user_msg, {"role": "assistant", "content": final_answer}]
+
     grounded: dict[str, list[int]] = {}
     trace: list[dict[str, Any]] = []
     # Parallel to `trace`: the size-guarded typed payloads for the UI presenter (read-side only).
@@ -189,9 +221,8 @@ async def run_turn(
         # silent duplicate INSERT. So we thread the REAL committed grounding/results/trace through,
         # and persist the partial turn to session history (best-effort, terminal path).
         if tool_results:
-            messages.append({"role": "assistant", "content": answer})
             try:
-                session_store.save(user_id, session_id, messages)
+                session_store.save(user_id, session_id, _persist(answer))
             except Exception as exc:  # noqa: BLE001 — a Redis blip must not mask the soft answer
                 logger.warning("partial-turn session save failed: %s", exc)
         return AgentResult(
@@ -270,11 +301,14 @@ async def run_turn(
 
                 if not resp.tool_calls:
                     answer = resp.text or ""
-                    messages.append({"role": "assistant", "content": answer})
                     # Persistence is best-effort and off the loop: a Redis blip after a good turn
-                    # must not discard the answer or turn it into a soft-error.
+                    # must not discard the answer or turn it into a soft-error. We persist the real
+                    # turn list (`_persist`), never the model-facing `messages` (reference block +
+                    # tool scaffolding).
                     try:
-                        await asyncio.to_thread(session_store.save, user_id, session_id, messages)
+                        await asyncio.to_thread(
+                            session_store.save, user_id, session_id, _persist(answer)
+                        )
                     except Exception as exc:  # noqa: BLE001
                         logger.warning("session save failed (answer still returned): %s", exc)
                     return AgentResult(

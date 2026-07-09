@@ -15,10 +15,21 @@ def _gu01(h: Harness) -> None:
     a = h.max_audit_id()
     status, body = h.ui_chat("sales", "Show me the open issues for Voss Retail Group.")
     assert status == 200 and "issue-table" in body, "expected an issue_table component"
-    for iid in ("108", "104", "124"):
+    # Voss Retail Group's OPEN issues are {108, 124}; 104 is PENDING (not open), so it is not in the
+    # open-issues table. Asserting the true open set keeps the new-layout checks below reachable.
+    for iid in ("108", "124"):
         assert f"#{iid}" in body or f"issue#{iid}" in body or iid in body
     assert "canned-action" not in body, "a read tool must render no affordance button"
     assert h.audit_since(a, user_name="sales", tool="get_open_issues")
+    # NEW append-conversation layout: one /ui/chat response APPENDS the exchange to the center
+    # conversation (hx-swap=beforeend) AND rebuilds the persistent governance rail out-of-band (the
+    # tool-call ledger, hoisted out of the per-message inline trace). The left "This session" history
+    # list is gone — the center conversation IS the session record.
+    assert 'class="exchange"' in body, "the turn must be appended as a conversation exchange"
+    assert 'id="audit-rail"' in body and "hx-swap-oob" in body, "governance rail must be fanned out"
+    assert (
+        "get_open_issues" in body and "out-ALLOWED" in body
+    ), "the rail ledger must show the authorized tool call"
 
 
 def _gu02(h: Harness) -> None:
@@ -83,6 +94,7 @@ def _gu08(h: Harness) -> None:
     assert status == 200
     assert "queue-card" not in body, "sales must not see the wallboard"
     assert "notice-denied" in body
+    assert "out-DENIED" in body, "the DENIED tool call must surface in the governance rail ledger"
     rows = h.audit_since(a, user_name="sales", tool="get_queue_summary")
     assert rows and {r["outcome"] for r in rows} == {"DENIED"}
 
@@ -100,6 +112,7 @@ def _gu10(h: Harness) -> None:
     status, body = h.ui_chat("sales", "What is the SLA status for Meridian Retail Group?")
     assert status == 200
     assert "sla-card" not in body and "notice-denied" in body
+    assert "out-DENIED" in body, "the DENIED tool call must surface in the governance rail ledger"
     rows = h.audit_since(a, user_name="sales", tool="sla_status")
     assert rows and {r["outcome"] for r in rows} == {"DENIED"}
 

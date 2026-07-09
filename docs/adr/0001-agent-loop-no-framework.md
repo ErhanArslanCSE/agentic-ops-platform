@@ -36,6 +36,13 @@ own provider-switching, RBAC, and audit regardless, so its marginal value did no
   control flow is code I wrote and can defend line by line.
 - I maintain the loop myself rather than inheriting a framework's maintenance — an acceptable cost given how
   small it is, and the reason the loop stays deliberately minimal.
+- **Conversation history is threaded as reference, not replayed as live turns.** The loop folds prior turns
+  into a single reference-only context block, and persists the real turn list separately, rather than replaying
+  them as live user/assistant messages. This is a deliberate consequence of owning the loop: a small model,
+  handed prior turns as live messages, tends to re-fire an earlier turn's tools or fold a denied/stale earlier
+  result into the new answer (multi-turn contamination). Framing history as reference keeps follow-up
+  resolution ("the other one", "that issue") working while the model acts only on the current message. A
+  stronger model would need this less — it is cheap insurance the hand-rolled loop makes easy to apply.
 - If the task later grew into genuine long-horizon, multi-agent work, that would be the trigger to revisit a
   graph-based framework — recorded here so the choice is bounded, not dogmatic.
 

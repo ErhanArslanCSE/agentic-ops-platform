@@ -32,7 +32,7 @@ documentation must be defensible line by line against what the code actually doe
   validated token and **never trusts a forwarded role, header, or claim asserted by an upstream service**.
   The rule is: **forward the token, not the role.** The network is not the boundary; the tool handler is.
 - **PostgreSQL** — the durable system of record. All relational domain data and the audit trail live here.
-- **Redis** — an ephemeral speed layer for conversation/session state and cached stable reads (TTL'd). Redis
+- **Redis** — an ephemeral speed layer for conversation/session state (TTL'd). Redis
   **never holds an authorization decision.** Authorization is re-derived from a freshly validated JWT on
   every request, so token expiry/revocation is always honoured. Losing Redis loses convenience, never truth
   and never an access-control guarantee.
@@ -137,10 +137,10 @@ Anything that ships or is read aloud — README (especially trade-offs and archi
 
 ## 8. `AI_USAGE.md` convention
 
-`AI_USAGE.md` is a **running, dated log**, written continuously, never back-filled. After each step it
-records, in the maintainer's own words: what was delegated to AI, what was reviewed or rewritten by hand,
-and any hallucination or error that was caught (with the specific detail). It is a first-class artifact, not
-filler.
+`AI_USAGE.md` is a **running, dated log**. Each entry records, in the maintainer's own words: what was
+**delegated** to AI, the **decisions & evaluation** made at that step, and any **hallucination or error
+caught** (with the specific detail). The AI drafts and consolidates the write-up; the decisions and judgement
+are the maintainer's. It is a first-class artifact, not filler.
 
 ---
 

@@ -1,7 +1,6 @@
-{# Cookie token missing/expired — a clean re-login prompt (returned 200 so htmx 1.9.12 swaps it). #}
-<div class="msg">
-  <div class="answer bubble">
-    <span class="denied">Your session has expired.</span>
-    <div style="margin-top:.3rem"><a href="/">Log in again</a> to continue.</div>
-  </div>
+{# Cookie token missing/expired — a clean re-login prompt appended into the center #conversation
+   (returned 200 so htmx 1.9.12 swaps it). Never use |safe. #}
+<div class="answer-focal">
+  <div class="af-head"><span class="af-title">Session expired</span></div>
+  <p><span class="denied">Your session has expired.</span> <a href="/">Log in again</a> to continue.</p>
 </div>

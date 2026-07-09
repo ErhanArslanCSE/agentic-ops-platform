@@ -37,7 +37,7 @@ self-hosted *embedding* service is provisioned and runs. Per-component build sta
 | Skills — Customer Escalation Summary + SLA Status (structured workflows, per-access RBAC+audit, injection-immune) | built |
 | Governed RAG — `search_knowledge` (kb_articles) + `find_similar_cases` (resolved-case corpus): hybrid pgvector + FTS, RRF-fused, RBAC role-visibility filter, injection-fenced, cited rows, FTS-degradation fallback | built |
 | Local embedding service — in-stack Ollama (`nomic-embed-text`, vector 768) + one-shot `make embed` corpus bootstrap (runs as DB owner; app keeps least-privilege DSN) | built |
-| `/chat` API (identity from token, hard timeout) + minimal Jinja/HTMX UI (session-IDOR closed, autoescaped, RBAC trace) | built |
+| `/chat` API (identity from token, hard timeout) + a minimal Jinja/HTMX UI with server-projected **typed evidence components** and a persistent governance/audit rail (session-IDOR closed, autoescaped, no `\|safe`) | built |
 | Observability — structured JSON tool logs + OTel spans (tool + LLM) + Phoenix; redaction in the export path (wrapping exporter) | built |
 | Eval — deterministic gate (RBAC matrix + role-mask + audit chain, LLM-free, CI-wired) + stochastic LLM cases (informational pass-rates) | built |
 | `docker compose up` — full stack healthy, runs end-to-end | built |

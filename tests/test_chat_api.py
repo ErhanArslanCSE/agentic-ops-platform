@@ -47,7 +47,7 @@ def test_message_fragment_escapes_untrusted_model_and_tool_content():
         "latency_ms": 5,
         "soft_error": False,
     }
-    html = templates.env.get_template("_message.html").render(
+    html = templates.env.get_template("_chat_response.html").render(
         message=_XSS, result=result, denied=False
     )
     assert "<script>" not in html  # never rendered as live markup

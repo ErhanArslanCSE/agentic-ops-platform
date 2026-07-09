@@ -8,9 +8,18 @@
   },
   "roles": {
     "realm": [
-      { "name": "sales_user", "description": "Read-only access to customer and issue data." },
-      { "name": "support_user", "description": "Reads plus the issue-update write path." },
-      { "name": "admin", "description": "Full access, including creating next actions." }
+      {
+        "name": "sales_user",
+        "description": "Read-only access to customer and issue data."
+      },
+      {
+        "name": "support_user",
+        "description": "Reads plus the issue-update write path."
+      },
+      {
+        "name": "admin",
+        "description": "Full access, including creating next actions."
+      }
     ]
   },
   "clients": [
@@ -51,9 +60,16 @@
       "lastName": "Sales",
       "requiredActions": [],
       "credentials": [
-        { "type": "password", "value": "sales-dev-throwaway", "temporary": false }
+        {
+          "type": "password",
+          "value": "sales-dev-throwaway",
+          "temporary": false
+        }
       ],
-      "realmRoles": ["sales_user"]
+      "realmRoles": [
+        "sales_user"
+      ],
+      "id": "00000000-0000-4000-8000-0000000000a1"
     },
     {
       "username": "support",
@@ -64,9 +80,16 @@
       "lastName": "Support",
       "requiredActions": [],
       "credentials": [
-        { "type": "password", "value": "support-dev-throwaway", "temporary": false }
+        {
+          "type": "password",
+          "value": "support-dev-throwaway",
+          "temporary": false
+        }
       ],
-      "realmRoles": ["support_user"]
+      "realmRoles": [
+        "support_user"
+      ],
+      "id": "00000000-0000-4000-8000-0000000000b2"
     },
     {
       "username": "admin",
@@ -77,9 +100,16 @@
       "lastName": "Admin",
       "requiredActions": [],
       "credentials": [
-        { "type": "password", "value": "admin-dev-throwaway", "temporary": false }
+        {
+          "type": "password",
+          "value": "admin-dev-throwaway",
+          "temporary": false
+        }
       ],
-      "realmRoles": ["admin"]
+      "realmRoles": [
+        "admin"
+      ],
+      "id": "00000000-0000-4000-8000-0000000000c3"
     }
   ]
 }

@@ -67,7 +67,7 @@ I'd rather state these exactly than have them read as overclaims:
   *PII field* is still masked for the lower-trust role. If a client's data-governance required it, the upgrade
   is the same record/tenant predicate noted above (add a `min_role`/tenant filter to the cases corpus, and/or
   mask `latest_note` for `sales_user`); it is intentionally out of scope for this single-tenant internal-ops
-  demo. This is the field-mask vs role-level-read trade-off, stated so a reviewer sees it was a decision, not
+  demo. This is the field-mask vs role-level-read trade-off, stated so it reads as a decision, not
   an oversight. (Mirrored in the `find_similar_cases` docstring.)
 - **Session store is last-writer-wins on overlapping same-`session_id` turns.** `SessionStore.save` writes the
   whole message list without a read-modify-write / optimistic lock, so two concurrent turns on one session can

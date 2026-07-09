@@ -67,7 +67,7 @@ A user question flows through the system like this:
    caller, role, tool, a hash of the arguments, the grounded row-ids, the outcome (including `DENIED`),
    latency, and timestamp. App-role immutability is enforced at the database, not by convention: the application DB
    role is granted INSERT only, with UPDATE and DELETE revoked on the audit table, so the guarantee survives
-   an application bug or compromise. An optional `prev_hash` chain makes tampering evident.
+   an application bug or compromise. A `prev_hash` chain, written on every row, makes tampering evident.
 6. **Answer.** The model composes a final answer grounded in the tool output, citing the row-ids it was
    built from. The answer and updated session state go back through the app to the UI.
 7. **Observe.** Throughout, the agent and tool calls emit OpenTelemetry spans. Redaction runs in the export
@@ -220,21 +220,45 @@ be precise about it rather than overclaim:
   is demonstrated is the seam, not a specific sovereign deployment.
 
 Per-call field-minimisation to the external model — sending only the fields a step needs rather than the
-whole projected row — is designed-for, not built. `core/tools/projection.py` provides a `project()` helper
-for exactly that, but it is not wired into the tool or loop path (it is exercised by unit tests only), so
-today the per-tool column projection above is the actual bound. That helper is a loose end — wire it in or
-remove it.
+whole projected row — is designed-for, not built; today the per-tool column projection above (a fixed
+`SELECT` list per tool, not `SELECT *`) is the actual bound. A dynamic per-call projection is the documented
+upgrade if a deployment needs to tighten what leaves the estate further.
 
 ---
 
 ## 7. Component structure & the `core/` ↔ `domains/` seam
 
 The reusability story is a **seam, not a plugin framework.** The code splits into reusable machinery and a
-swappable client pack:
+swappable client pack — and MCP is the runtime boundary between them: the agent loop discovers and calls tools
+over the protocol, while the tool *definitions* live entirely in the client pack.
+
+```mermaid
+flowchart LR
+  subgraph core["core/ — reusable, domain-free"]
+    LOOP["agent loop<br/>(knows no tools)"]
+    MCPS["MCP server<br/>RBAC enforcement + audit"]
+    MACH["gateway · skills runner · rag · db<br/>audit · memory · observability · eval"]
+  end
+  subgraph pack["domains/acme/ — the swappable client pack"]
+    TOOLS["tools/<br/>definitions + required_roles"]
+    SKILLS["skills/"]
+    DATA["schema.sql · seed.sql"]
+    PROMPTS["prompts/system.md"]
+    REALM["keycloak/realm.json"]
+  end
+  LOOP -->|"list_tools / call_tool<br/>(MCP protocol · forward the token)"| MCPS
+  MCPS -->|"loads the DOMAIN pack"| TOOLS
+  MCPS --> SKILLS
+  TOOLS -->|"SQL"| DATA
+  core -.->|"import domains.&lcub;DOMAIN&rcub; only · no core file hardcodes a domain string (make seam)"| pack
+```
+
+The two halves move independently: swap the LLM or the whole agent loop without touching a tool; swap the
+domain pack (a new client's tools + schema + prompts) without touching the loop.
 
 - **`core/`** is domain-free: `agent/` (the hand-rolled loop), `llm/` (the gateway client), `auth/` (JWT
   validation + `CallerContext`), `mcp/` (the RBAC enforcement point), `tools/` (tool descriptors, field
-  masking, the projection helper), `skills/` (the skill runner), `rag/` (the domain-free hybrid
+  masking), `skills/` (the skill runner), `rag/` (the domain-free hybrid
   dense+FTS+RRF retrieval, parameterised over a corpus descriptor), `db/`, `audit/` (the hash-chain),
   `memory/` (the Redis session store), `observability/` (the redacting exporter), and `eval/`.
 - **`domains/acme/`** holds everything client-specific: `schema.sql`, `seed.sql`, `tools/` (the twelve tool

@@ -1,4 +1,4 @@
-"""Unit tests for the pure tool helpers (no DB): masking, projection, ToolResult."""
+"""Unit tests for the pure tool helpers (no DB): masking, ToolResult, grounding-merge."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ import pytest
 
 from core.tools.base import ToolResult, merge_row_ids
 from core.tools.mask import mask_fields
-from core.tools.projection import project
 
 pytestmark = pytest.mark.unit
 
@@ -22,15 +21,6 @@ def test_mask_fields_masks_only_named_fields():
 
 def test_mask_fields_absent_field_is_noop():
     assert mask_fields({"id": 1}, ("email",)) == {"id": 1}
-
-
-def test_project_returns_only_requested_fields():
-    record = {"id": 1, "name": "X", "email": "a@b.example", "segment": "smb"}
-    assert project(record, ("id", "name")) == {"id": 1, "name": "X"}
-
-
-def test_project_skips_missing_fields():
-    assert project({"id": 1}, ("id", "email")) == {"id": 1}
 
 
 def test_toolresult_defaults():

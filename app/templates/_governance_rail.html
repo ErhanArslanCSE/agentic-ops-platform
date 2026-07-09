@@ -1,0 +1,59 @@
+{# Persistent Governance / Audit rail — the auditability differentiator, always visible (pure-CSS
+   collapsible), NOT repeated inline on every message. Rendered two ways from ONE partial:
+     * included by index.html as the initial container (no `rail_oob`, empty seed state);
+     * re-emitted by _chat_response.html with `rail_oob=True` as an hx-swap-oob="true" fan-out
+       target, so a single /ui/chat response appends to the center conversation AND rebuilds this rail.
+   Everything is autoescaped (tool/DB content is untrusted); an injected <script> renders inert.
+   Never use |safe. The trace comes ONLY from result.tool_calls (the audit-facing outcome list). #}
+<aside id="audit-rail" class="audit-rail"{% if rail_oob %} hx-swap-oob="true"{% endif %}>
+  <div class="audit-collapsed" style="writing-mode:vertical-rl;transform:rotate(180deg);color:var(--muted);font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;">
+    <label for="auditToggle" style="cursor:pointer">▸ Governance / audit</label>
+  </div>
+
+  <div class="audit-body">
+    <div class="audit-head">
+      <span class="ah-title">Governance / audit</span>
+      <label for="auditToggle" class="audit-toggle-btn" role="button" tabindex="0">Collapse ›</label>
+    </div>
+
+    {% if result %}
+      <div class="meta-strip">
+        {% if result.provider == "cloud" %}<span class="m"><span class="provider-chip provider-cloud" style="padding:0 .35rem">cloud · Gemini</span></span>
+        {% else %}<span class="m"><span class="provider-chip provider-local" style="padding:0 .35rem">self-hosted</span></span>{% endif %}
+        <span class="m">latency {{ result.latency_ms }} ms</span>
+        {% if result.tokens %}<span class="m">tokens {{ result.prompt_tokens }} in / {{ result.completion_tokens }} out</span>{% endif %}
+      </div>
+
+      <div class="trace-label">Tool calls · authorized server-side</div>
+      {% if result.tool_calls %}
+        <ol class="ledger-ol">
+          {% for call in result.tool_calls %}
+            <li><code>{{ call.tool }}</code>({{ call.args }}) <span class="out-{{ call.outcome }}">{{ call.outcome }}</span></li>
+          {% endfor %}
+        </ol>
+        <div class="ledger-note">Each call authorized server-side at the tool boundary and written to the append-only audit log — one row per governed access (a Skill call expands into one row per underlying access).</div>
+      {% else %}
+        <div class="grounded">No tool calls for this turn.</div>
+      {% endif %}
+
+      {% if result.grounded_row_ids %}
+        <div class="audit-sub">Grounded in rows</div>
+        <div class="grounded-chips">
+          {% for table, ids in result.grounded_row_ids.items() %}
+            {% for id in ids %}<span class="chip">{{ table }}#{{ id }}</span>{% endfor %}
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% elif denied %}
+      <div class="trace-label">Tool calls · authorized server-side</div>
+      <ol class="ledger-ol">
+        <li><code>&lt;chat_session&gt;</code> <span class="out-DENIED">DENIED</span><br><span class="grounded" style="font-size:.74rem">a session that does not belong to this caller — rejected server-side · 0 writes · audited</span></li>
+      </ol>
+    {% else %}
+      <div class="trace-label">Tool calls · authorized server-side</div>
+      <div class="grounded">No tool calls yet — ask a question to populate the ledger.</div>
+    {% endif %}
+
+    <div class="thesis">Every tool call is authorized server-side at the tool boundary and written to an append-only audit log; tool output is treated as untrusted data.</div>
+  </div>
+</aside>

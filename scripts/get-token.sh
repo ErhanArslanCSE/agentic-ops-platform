@@ -13,7 +13,8 @@
 #   TOKEN=$(scripts/get-token.sh sales)
 #
 # acme-app is a PUBLIC client (password grant, demo-only) — no client secret is sent.
-set -euo pipefail
+# POSIX-sh safe (no bashisms), so it runs the same under `./get-token.sh`, `bash`, or `sh`.
+set -eu
 
 USER_NAME="${1:?usage: get-token.sh <user> [password]}"
 PASSWORD="${2:-${USER_NAME}-dev-throwaway}"
@@ -30,5 +31,5 @@ response="$(curl -fsS -X POST "$TOKEN_ENDPOINT" \
   --data-urlencode "username=${USER_NAME}" \
   --data-urlencode "password=${PASSWORD}")"
 
-# Extract access_token without assuming jq is installed.
-python3 -c 'import sys, json; print(json.load(sys.stdin)["access_token"])' <<<"$response"
+# Extract access_token without assuming jq is installed (pipe, not a bash here-string).
+printf '%s' "$response" | python3 -c 'import sys, json; print(json.load(sys.stdin)["access_token"])'

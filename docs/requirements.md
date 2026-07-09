@@ -24,7 +24,7 @@ enforcing who is allowed to do what — all recorded in the audit trail.
 
 ## Tools
 
-The brief's minimum is four tools. The platform ships **twelve leaf tools plus two reusable skills**, tiered
+A useful assistant needs more than a handful of tools. The platform ships **twelve leaf tools plus two reusable skills**, tiered
 across the three roles so each role is behaviourally distinct (per-customer reads for everyone; queue/SLA reads
 and issue writes for support+admin; the next-action lifecycle for admin only). The tiering is what makes the
 three roles real — without the queue/SLA and write tiers, `support_user` would be behaviourally identical to
@@ -53,7 +53,7 @@ three roles real — without the queue/SLA and write tiers, `support_user` would
 | Tool | Capability | Acceptance check |
 |---|---|---|
 | `update_issue_status(issue_id, status)` | Update an issue's status. `status` is validated against the enum label set and the allowed transitions — arbitrary strings and illegal moves are rejected. | Allowed for `support_user`/`admin`; a `sales_user` attempt is denied. A valid change is reflected in Postgres and audited; an invalid value is rejected before any write. |
-| `add_issue_update(issue_id, note)` | Append a free-text update note to an issue, stamped with the acting user (server-side length cap). | Allowed for `support_user`/`admin`; a `sales_user` attempt is denied. The note is inserted and grounded to the new `issue_updates` id. |
+| `add_issue_update(issue_id, note)` | Append a free-text update note to an issue, stamped with the acting user (server-side length cap). **Idempotent on identical content**: if the issue's most-recent note is byte-identical, it is a clean no-op citing the existing note — no duplicate INSERT (the deterministic backstop behind the read/write prompt discipline: an accidental replay cannot duplicate a note). | Allowed for `support_user`/`admin`; a `sales_user` attempt is denied. A new note is inserted and grounded to the new `issue_updates` id; a byte-identical repeat records nothing and cites the note already on record. |
 | `escalate_issue(issue_id, reason)` | Escalate an issue: set `escalated_at` once, raise priority to `urgent` if lower, and write an escalation note **only on the first escalation** (idempotent). | Allowed for `support_user`/`admin`; a `sales_user` attempt is denied. A repeat call is a clean no-op — no duplicate note, no moved timestamp. |
 
 **Next-action lifecycle** (admin only):

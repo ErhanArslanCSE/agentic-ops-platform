@@ -42,9 +42,16 @@ def resolve_customer_open_issues(
     """
     profile = invoke("get_customer_profile", {"customer_name": customer_name})
     if not profile.found:
+        # Preserve the ambiguity candidates get_customer_profile surfaced, so a skill reports the
+        # SAME "multiple customers match" disambiguation as the direct tools — not a bare "no match"
+        # for a name that is actually ambiguous (consistency across the estate; the presenter keys
+        # its notice off `candidates`).
+        pdata = profile.data or {}
         return CustomerIssues(
             not_found=ToolResult(
-                found=False, data={"customer": customer_name}, error="no matching customer"
+                found=False,
+                data={"customer": customer_name, "candidates": pdata.get("candidates")},
+                error=profile.error or "no matching customer",
             ),
             resolved_name=customer_name,
         )

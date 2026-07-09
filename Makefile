@@ -2,7 +2,19 @@
 # `make up` is the single command; everything else is convenience.
 
 .DEFAULT_GOAL := help
-COMPOSE := docker compose
+
+# Host-facing URLs (APP_DATABASE_URL, REDIS_URL, MCP_URL, LITELLM_BASE_URL, KC_URL, DATABASE_URL, …)
+# point at the PUBLISHED high ports on localhost so host-side tools (pytest, the eval) can reach the
+# stack. They must NEVER leak into `docker compose`: compose resolves each service's env via
+# ${VAR:-internal-default}, so a host LITELLM_BASE_URL=http://localhost:14000 (or a localhost DSN)
+# gets interpolated INTO the embedder/app/mcp containers — where localhost is the container itself,
+# not the host. `make embed` then fails silently (exit 0, GatewayError, embeddings stay NULL, RAG
+# degrades to FTS). Strip them from the compose process env so containers always fall back to their
+# internal service names (litellm:4000 / postgres:5432 / redis:6379 / mcp:8001). `env -u` scopes the
+# unset to the compose invocation ONLY — the containers' baked env comes from the compose defaults,
+# and the inline DSNs the pytest/eval targets set for host-side `uv run` are untouched.
+COMPOSE_HOST_STRIP := LITELLM_BASE_URL APP_DATABASE_URL DATABASE_URL OWNER_DATABASE_URL MCP_URL REDIS_URL KC_URL KEYCLOAK_URL APP_URL
+COMPOSE := env $(addprefix -u ,$(COMPOSE_HOST_STRIP)) docker compose
 
 .PHONY: help up down reset logs ps seed embed validate-seed verify test uat eval seam lock token inspect-token audit-immutable rbac-check verify-audit-chain
 
@@ -67,10 +79,13 @@ test: ## Run integration tests against the live stack (host-reachable acme_app U
 	# The committed compose publishes Postgres on host port 15432 (a high range so the stack never
 	# collides with a local Postgres on 5432); this default matches. Set APP_DATABASE_URL if you remap it.
 	APP_DATABASE_URL="$${APP_DATABASE_URL:-postgresql://acme_app:acme_app-dev-throwaway@localhost:15432/acme}" \
+	REDIS_URL="$${REDIS_URL:-redis://localhost:16379/0}" \
+	KC_URL="$${KC_URL:-http://localhost:18080}" MCP_URL="$${MCP_URL:-http://localhost:18001/mcp}" \
+	APP_URL="$${APP_URL:-http://localhost:18000}" \
 		uv run --frozen pytest -m integration -q
 
 uat: ## Deterministic end-to-end UAT (~120 scenarios, 3 roles x every capability) over the live stack
-	# Reviewer acceptance run. Needs the stack up + a PRISTINE seed (`make reset`) + embeddings
+	# End-to-end acceptance run. Needs the stack up + a PRISTINE seed (`make reset`) + embeddings
 	# (`make embed`) + a working cloud key for the /ui/chat round-trips. Drives the MCP boundary
 	# (bearer/role) and POST /ui/chat (cookie); asserts RBAC + audit rows + data + grounding +
 	# component + injection-safety. Prints a pass/fail + coverage report (uat/last_run.json).

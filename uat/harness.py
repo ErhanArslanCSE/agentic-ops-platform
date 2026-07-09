@@ -11,7 +11,7 @@ Three call channels + the audit/DB oracle:
   * ``governed_inprocess(...)``         — call ``_governed_leaf`` in-process (real DB, real audit
     write), optionally forcing the RAG embed arm OFF. Used only for the FTS-degraded RAG cases.
 
-The token helper shells out to ``scripts/get-token.sh`` (the shipped helper), per the brief.
+The token helper shells out to ``scripts/get-token.sh`` (the shipped helper).
 
 DB/audit oracle: ``fetch``/``one``/``count`` (least-privilege acme_app pool) and
 ``max_audit_id``/``audit_since`` — every audit assertion is scoped to ``id > baseline`` captured

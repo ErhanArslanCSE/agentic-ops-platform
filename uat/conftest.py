@@ -1,8 +1,8 @@
 """UAT pytest config: register the `uat` marker + emit a pass/fail + coverage report.
 
 The report (per-role, per-capability coverage + the full pass/fail table) is printed at the end of
-the session and written to uat/last_run.json, so a reviewer gets the acceptance summary the brief
-asks for without scraping the pytest log.
+the session and written to uat/last_run.json, so the acceptance summary is available at a glance
+without scraping the pytest log.
 """
 
 from __future__ import annotations

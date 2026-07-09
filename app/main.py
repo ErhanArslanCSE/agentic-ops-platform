@@ -41,6 +41,7 @@ from core.audit.writer import write_audit
 from core.auth.config import AuthConfig, load_auth_config
 from core.auth.context import CallerContext
 from core.auth.deps import caller_from_token, get_auth_config, get_caller, get_jwks_client
+from core.auth.identity import record_identity
 from core.db.pool import transaction
 from core.memory.session import SessionOwnershipError
 from core.observability import install_log_redaction, setup_tracing
@@ -213,9 +214,14 @@ def ui_login(
     if not raw:
         return _login_error("Login failed — check your credentials or paste a valid token.")
     try:
-        caller_from_token(raw, jwks_client=jwks, config=config)  # reject a bad/expired token now
+        caller = caller_from_token(
+            raw, jwks_client=jwks, config=config
+        )  # reject a bad/expired token now
     except HTTPException:
         return _login_error("That token is invalid or expired.")
+    # Refresh the identity read-model (users / user_roles) from the validated token. Best-effort:
+    # a mirror for reporting, never the authorization source, and never a blocker on a valid login.
+    record_identity(caller)
 
     redirect = RedirectResponse("/", status_code=status.HTTP_303_SEE_OTHER)
     redirect.set_cookie(
@@ -259,10 +265,10 @@ async def ui_chat(
         # 200 for the same reason as the expired path: the 403 decision + audit already happened
         # server-side; htmx 1.9.12 would swallow a non-2xx and render nothing.
         return templates.TemplateResponse(
-            request, "_message.html", {"denied": True, "message": message, "caller": caller}
+            request, "_chat_response.html", {"denied": True, "message": message, "caller": caller}
         )
     return templates.TemplateResponse(
-        request, "_message.html", {"message": message, "result": result, "caller": caller}
+        request, "_chat_response.html", {"message": message, "result": result, "caller": caller}
     )
 
 

@@ -5,7 +5,8 @@ Covers the load-bearing invariants (design §2 acceptance list):
   * closed `type` vocabulary + literal dispatch, unknown type -> inert text;
   * typed dataclasses fail-fast at construction;
   * the action_button role-gate is cosmetic (create=admin, update=support/admin);
-  * removing all components leaves _message.html byte-behaviour as before;
+  * the appended exchange carries no components block when there are none, and the response still
+    fans out the assistant answer + the persistent (hoisted, out-of-band) governance rail;
   * the `|safe` grep-gate actually fires;
   * build_components is a deterministic read-side projection switch.
 """
@@ -185,7 +186,9 @@ def test_action_button_rejects_non_bool_entitled():
 
 
 # --------------------------------------------------------------------------- #
-# I10 — no components -> _message.html behaves as today
+# I10 — no components -> the appended exchange carries no components block, but the
+# response still fans out the answer + the persistent governance rail out-of-band
+# (the tool-call ledger is HOISTED to the rail, no longer inline per message).
 # --------------------------------------------------------------------------- #
 def test_message_without_components_has_no_components_block():
     result = {
@@ -194,12 +197,17 @@ def test_message_without_components_has_no_components_block():
         "grounded_row_ids": {},
         "provider": "cloud",
         "latency_ms": 5,
+        "prompt_tokens": None,
+        "completion_tokens": None,
+        "tokens": None,
         "soft_error": False,
     }
-    html = _render("_message.html", message="hi", result=result, denied=False)
-    assert 'class="components"' not in html
-    assert "hello" in html  # answer still rendered
-    assert "Tool calls" in html  # trace panel still rendered
+    html = _render("_chat_response.html", message="hi", result=result, denied=False)
+    assert 'class="components"' not in html  # no typed components -> no card grid
+    assert "hello" in html  # the focal answer is still rendered in the center
+    assert "Tool calls" in html  # the ledger label now lives in the governance rail
+    assert 'id="audit-rail"' in html  # the persistent rail is fanned out (oob) in the same body
+    assert "hx-swap-oob" in html  # the rail + history ride the same response out-of-band
 
 
 def test_message_with_components_renders_dispatch():
@@ -210,13 +218,22 @@ def test_message_with_components_renders_dispatch():
         "components": [Component(type="notice", data=NoticeData(level="denied", text="nope"))],
         "provider": "cloud",
         "latency_ms": 5,
+        "prompt_tokens": None,
+        "completion_tokens": None,
+        "tokens": None,
         "soft_error": False,
     }
     caller = ADMIN
-    html = _render("_message.html", message="hi", result=result, denied=False, caller=caller)
-    assert 'class="components"' in html
+    html = _render("_chat_response.html", message="hi", result=result, denied=False, caller=caller)
+    assert 'class="components"' in html  # the card grid wraps the dispatched components
     assert "notice-denied" in html
     assert "nope" in html
+    # the turn is APPENDED as one .exchange (user bubble + assistant turn) and the same single
+    # response also rebuilds the persistent governance rail out-of-band.
+    assert 'class="exchange"' in html  # the appended conversation exchange
+    assert "hi" in html  # the user question is echoed in the exchange's bubble
+    assert 'id="audit-rail"' in html
+    assert "hx-swap-oob" in html
 
 
 # --------------------------------------------------------------------------- #

@@ -27,64 +27,38 @@
         --shadow: 0 1px 8px #00000066;
       }
     }
-    body { font-family: system-ui, -apple-system, sans-serif; max-width: 780px; margin: 1.5rem auto;
-      padding: 0 1rem; line-height: 1.45; background: var(--bg); color: var(--text); }
-    header { display: flex; justify-content: space-between; align-items: center; gap: .5rem;
-      border-bottom: 1px solid var(--border); padding-bottom: .5rem; }
-    header .who { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; font-size: .82rem; }
+
+    /* ---- primitives ---- */
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, sans-serif; line-height: 1.45; background: var(--bg); color: var(--text); margin: 0; min-height: 100vh; }
     code { background: var(--surface-2); padding: .1rem .35rem; border-radius: .25rem; font-family: var(--mono); }
     button { padding: .5rem .9rem; cursor: pointer; border: 1px solid var(--border); border-radius: .35rem;
       background: var(--surface); color: var(--text); font: inherit; transition: background .12s, opacity .12s; }
     button:hover { background: var(--surface-2); }
-    button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible {
+    button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible, label:focus-visible {
       outline: 2px solid var(--accent); outline-offset: 1px; }
     .btn-primary { background: var(--accent); color: #fff; border-color: transparent; font-weight: 600; }
     .btn-primary:hover { filter: brightness(1.08); background: var(--accent); }
     .btn-ghost { background: transparent; }
-    .legend { font-size: .78rem; color: var(--muted); margin: .8rem 0; border-left: 2px solid var(--border); padding-left: .6rem; }
+    .legend { font-size: .78rem; color: var(--muted); border-left: 2px solid var(--border); padding-left: .6rem; }
     .provider-chip { font-size: .68rem; font-weight: 600; padding: .12rem .5rem; border-radius: 999px; text-transform: uppercase; letter-spacing: .02em; }
     .provider-cloud { color: var(--warn); background: var(--warn-bg); }
     .provider-local { color: var(--allowed); background: var(--allowed-bg); }
-    .ops-bar { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; padding: .3rem .6rem; margin: .2rem 0 .5rem; font-size: .72rem; background: var(--surface-2); border: 1px dashed var(--border); border-radius: var(--radius); }
+    .ops-bar { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; padding: .3rem .9rem; font-size: .72rem; background: var(--surface-2); border-bottom: 1px dashed var(--border); }
     .ops-label { color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
     .ops-link { color: var(--accent); text-decoration: none; padding: .1rem .4rem; border: 1px solid var(--border); border-radius: .25rem; }
-
-    /* chat */
-    .canned { display: flex; flex-wrap: wrap; gap: .4rem; margin: .7rem 0; }
-    .canned button { font-size: .8rem; }
-    form.chat { display: flex; gap: .5rem; margin: .8rem 0; }
-    form.chat input[type=text] { flex: 1; padding: .55rem; border: 1px solid var(--border); border-radius: .35rem; background: var(--surface); color: var(--text); }
-    form.chat.htmx-request button { opacity: .55; pointer-events: none; }
-    #thinking { display: flex; align-items: center; gap: .3rem; width: max-content; color: var(--muted);
-      font-size: .9rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: .5rem .8rem; margin: .6rem 0; }
-    .dots i { display: inline-block; width: .32rem; height: .32rem; border-radius: 50%; background: var(--muted);
-      margin-left: .12rem; animation: blink 1.2s infinite both; }
-    .dots i:nth-child(2) { animation-delay: .2s; } .dots i:nth-child(3) { animation-delay: .4s; }
-    @keyframes blink { 0%, 80%, 100% { opacity: .2; } 40% { opacity: 1; } }
-    @media (prefers-reduced-motion: reduce) { .dots i { animation: none; } }
-
-    /* messages */
-    .msg { margin: .9rem 0; }
-    .bubble { border: 1px solid var(--border); border-radius: var(--radius); padding: .55rem .8rem; max-width: 85%; }
-    .q .bubble { background: var(--accent); color: #fff; margin-left: auto; }
-    .q { display: flex; align-items: baseline; gap: .5rem; justify-content: flex-end; flex-wrap: wrap; }
-    .answer { background: var(--surface); white-space: pre-wrap; margin-top: .5rem; }
     .role-chip { font-size: .66rem; font-weight: 700; text-transform: uppercase; padding: .08rem .45rem; border-radius: 999px; }
     .role-sales { color: var(--warn); background: var(--warn-bg); }
     .role-support { color: var(--accent); background: #0969da14; }
     .role-admin { color: var(--allowed); background: var(--allowed-bg); }
-    .soft-banner { margin-top: .5rem; font-size: .82rem; color: var(--warn); background: var(--warn-bg);
-      border: 1px solid var(--warn); border-radius: var(--radius); padding: .45rem .7rem; }
-    .denied { color: var(--denied); font-weight: 600; }
 
-    /* trace box */
-    .trace { margin-top: .6rem; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); padding: .6rem .8rem; font-size: .82rem; }
-    .trace .trace-label { font-size: .68rem; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); font-weight: 600; }
-    .trace ol { margin: .4rem 0; padding-left: 1.2rem; }
-    .trace li { padding: .15rem 0; border-bottom: 1px solid var(--border); }
-    .trace li:last-child { border-bottom: 0; }
-    .trace code { background: transparent; padding: 0; }
-    .trace .ledger { color: var(--muted); font-size: .78rem; margin-top: .3rem; }
+    /* ---- trace / audit primitives ---- */
+    .trace-label { font-size: .68rem; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); font-weight: 600; }
+    .ledger-ol { margin: .4rem 0; padding-left: 1.2rem; font-size: .82rem; }
+    .ledger-ol li { padding: .18rem 0; border-bottom: 1px solid var(--border); }
+    .ledger-ol li:last-child { border-bottom: 0; }
+    .ledger-ol code { background: transparent; padding: 0; }
+    .ledger-note { color: var(--muted); font-size: .78rem; margin-top: .3rem; }
     .out-ALLOWED, .out-DENIED, .out-error, .out-ERROR {
       display: inline-flex; align-items: center; gap: .22rem; padding: .06rem .45rem; border-radius: 999px;
       font-size: .7rem; font-weight: 600; text-transform: uppercase; border: 1px solid #8883; }
@@ -96,18 +70,21 @@
       border: 1px solid var(--border); border-radius: .3rem; padding: .02rem .35rem; }
     .grounded { color: var(--muted); }
 
-    /* server-projected components (reuse the :root tokens + unicode glyphs; no new system) */
-    .components { margin-top: .6rem; display: flex; flex-direction: column; gap: .6rem; }
+    /* ---- server-projected component styles ---- */
     .component { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: .6rem .8rem; }
     .component .c-title { font-size: .68rem; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); font-weight: 600; margin-bottom: .35rem; }
-    .issue-table table { border-collapse: collapse; width: 100%; font-size: .82rem; }
-    .issue-table th, .issue-table td { text-align: left; padding: .28rem .4rem; border-bottom: 1px solid var(--border); }
-    .issue-table th { font-size: .68rem; text-transform: uppercase; letter-spacing: .02em; color: var(--muted); }
-    .issue-table td.subject { max-width: 22rem; overflow-wrap: anywhere; }
+    .issue-table table, .next-actions table, .sla-card table { border-collapse: collapse; width: 100%; font-size: .82rem; }
+    .issue-table th, .issue-table td, .next-actions th, .next-actions td, .sla-card th, .sla-card td { text-align: left; padding: .28rem .4rem; border-bottom: 1px solid var(--border); }
+    .issue-table th, .next-actions th, .sla-card th { font-size: .68rem; text-transform: uppercase; letter-spacing: .02em; color: var(--muted); }
+    .issue-table td.subject, .next-actions td.subject { max-width: 22rem; overflow-wrap: anywhere; }
     .pill { display: inline-flex; align-items: center; padding: .04rem .45rem; border-radius: 999px; font-size: .68rem; font-weight: 600; text-transform: uppercase; border: 1px solid #8883; }
     .pill-low, .pill-open, .pill-resolved { color: var(--allowed); background: var(--allowed-bg); }
     .pill-medium, .pill-pending, .pill-high-pri { color: var(--warn); background: var(--warn-bg); }
     .pill-high, .pill-critical, .pill-urgent, .pill-closed { color: var(--denied); background: var(--denied-bg); }
+    .pill-overdue { color: var(--denied); background: var(--denied-bg); }
+    .sla-within { color: var(--allowed); background: var(--allowed-bg); }
+    .sla-at-risk { color: var(--warn); background: var(--warn-bg); }
+    .sla-breached { color: var(--denied); background: var(--denied-bg); }
     .risk-banner { display: inline-flex; align-items: center; gap: .3rem; padding: .12rem .55rem; border-radius: 999px; font-weight: 700; font-size: .78rem; border: 1px solid #8883; }
     .risk-Low { color: var(--allowed); background: var(--allowed-bg); }
     .risk-Medium { color: var(--warn); background: var(--warn-bg); }
@@ -119,26 +96,13 @@
     .notice-ok { border-left-color: var(--allowed); }
     .notice-info { border-left-color: var(--accent); }
     .notice-denied, .notice-error { border-left-color: var(--denied); color: var(--denied); }
-    .canned-action { font-size: .8rem; margin-top: .2rem; }
-
-    /* next_actions_table + sla_card reuse .issue-table table styling + the pill system */
-    .next-actions table, .sla-card table { border-collapse: collapse; width: 100%; font-size: .82rem; }
-    .next-actions th, .next-actions td, .sla-card th, .sla-card td { text-align: left; padding: .28rem .4rem; border-bottom: 1px solid var(--border); }
-    .next-actions th, .sla-card th { font-size: .68rem; text-transform: uppercase; letter-spacing: .02em; color: var(--muted); }
-    .pill-overdue { color: var(--denied); background: var(--denied-bg); }
-    .sla-within { color: var(--allowed); background: var(--allowed-bg); }
-    .sla-at-risk { color: var(--warn); background: var(--warn-bg); }
-    .sla-breached { color: var(--denied); background: var(--denied-bg); }
-
-    /* queue_card — compact ops wallboard */
+    .canned-action { font-size: .8rem; }
     .queue-kpis { display: flex; flex-wrap: wrap; gap: .5rem; font-size: .82rem; }
     .queue-kpis .kpi { padding: .1rem .5rem; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); }
     .queue-kpis .kpi-breach strong { color: var(--denied); }
     .queue-breakdowns { margin-top: .5rem; display: flex; flex-direction: column; gap: .4rem; }
     .breakdown .bd-label { font-size: .68rem; text-transform: uppercase; letter-spacing: .02em; color: var(--muted); margin-bottom: .2rem; }
     .cat-chip { display: inline-flex; font-size: .72rem; padding: .04rem .45rem; border-radius: .3rem; background: var(--surface-2); border: 1px solid var(--border); }
-
-    /* knowledge_card + similar_cases — cited lists */
     .kb-list, .case-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
     .kb-item, .case-item { border: 1px solid var(--border); border-radius: var(--radius); padding: .4rem .55rem; background: var(--surface-2); }
     .kb-head, .case-head { display: flex; align-items: baseline; gap: .4rem; flex-wrap: wrap; }
@@ -147,16 +111,120 @@
     .rel-bar { height: .3rem; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; margin-top: .3rem; overflow: hidden; }
     .rel-fill { display: block; height: 100%; background: var(--accent); }
 
+    /* ============================================================
+       Dashboard SHELL layout (structure only; no new palette).
+       ============================================================ */
+    .topbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: .7rem;
+      padding: .5rem .9rem; background: var(--surface); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+    .topbar .brand { font-weight: 700; }
+    .topbar .who { margin-left: auto; display: flex; align-items: center; gap: .5rem; font-size: .8rem; flex-wrap: wrap; }
+    .topbar .who form { margin: 0; }
+
+    .shell { display: grid; grid-template-columns: 232px minmax(0, 1fr) 330px; align-items: start; }
+    .cmd-rail, .audit-rail { position: sticky; top: 84px; height: calc(100vh - 84px); overflow: auto; padding: .85rem; }
+    .cmd-rail { border-right: 1px solid var(--border); }
+    .audit-rail { border-left: 1px solid var(--border); background: var(--surface); }
+    /* the center is a chat column: a fixed-height flex box whose conversation scrolls internally
+       and whose composer stays docked at the bottom (newest exchange auto-scrolled into view). */
+    .result-surface { display: flex; flex-direction: column; height: calc(100vh - 84px); padding: 1rem 1.15rem; min-width: 0; }
+
+    .rail-h { font-size: .68rem; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); font-weight: 600; margin: .2rem 0 .5rem; }
+    .rail-sec { margin-bottom: 1.15rem; }
+
+    /* command list (canned prompts) */
+    .cmd-list { display: flex; flex-direction: column; gap: .35rem; }
+    .cmd-list button { text-align: left; font-size: .8rem; line-height: 1.3; }
+
+    /* the downward-flowing conversation: each /ui/chat turn APPENDS an .exchange (hx-swap=beforeend),
+       newest at the bottom, auto-scrolled. The container scrolls; the composer below stays docked. */
+    .conversation { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 1.4rem; padding: .3rem .15rem 1rem; }
+    .conversation:has(.exchange) .convo-empty { display: none; }  /* drop the seed once real turns arrive */
+    .exchange { display: flex; flex-direction: column; gap: .6rem; }
+    .msg-user { display: flex; justify-content: flex-end; }
+    .bubble-user { background: var(--accent); color: #fff; border-radius: .85rem .85rem .2rem .85rem; padding: .45rem .75rem;
+      max-width: 82%; font-size: .9rem; overflow-wrap: anywhere; white-space: pre-wrap; }
+    .msg-assistant { display: flex; flex-direction: column; gap: .6rem; min-width: 0; }
+    .assistant-lead { white-space: pre-wrap; }
+    .assistant-lead p { margin: 0; }
+
+    /* the ask / command bar — docked at the bottom of the chat column */
+    .ask { display: flex; gap: .5rem; margin: 0; padding-top: .6rem; border-top: 1px solid var(--border); }
+    .ask input[type=text] { flex: 1; padding: .55rem .7rem; border: 1px solid var(--border); border-radius: .35rem; background: var(--surface); color: var(--text); }
+    .ask.htmx-request button { opacity: .55; pointer-events: none; }
+
+    #thinking { display: flex; align-items: center; gap: .3rem; width: max-content; color: var(--muted);
+      font-size: .9rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: .5rem .8rem; margin: 0 0 .6rem; }
+    .dots i { display: inline-block; width: .32rem; height: .32rem; border-radius: 50%; background: var(--muted);
+      margin-left: .12rem; animation: blink 1.2s infinite both; }
+    .dots i:nth-child(2) { animation-delay: .2s; } .dots i:nth-child(3) { animation-delay: .4s; }
+    @keyframes blink { 0%, 80%, 100% { opacity: .2; } 40% { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { .dots i { animation: none; } }
+
+    /* focal answer band — the single focal point; prose narrates, cards evidence */
+    .convo-empty { color: var(--muted); font-size: .9rem; border: 1px dashed var(--border); border-radius: var(--radius); padding: 1.2rem; text-align: center; margin: auto 0; }
+    .answer-focal { background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--accent);
+      border-radius: var(--radius); padding: .8rem 1rem; box-shadow: var(--shadow); margin-bottom: 1rem; }
+    .answer-focal .af-head { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; margin-bottom: .45rem; }
+    .answer-focal .af-title { font-weight: 700; font-size: .82rem; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+    .answer-focal p { margin: .35rem 0 0; white-space: pre-wrap; }
+    .soft-banner { margin-top: .5rem; font-size: .82rem; color: var(--warn); background: var(--warn-bg);
+      border: 1px solid var(--warn); border-radius: var(--radius); padding: .45rem .7rem; }
+    .denied { color: var(--denied); font-weight: 600; }
+    .af-why { margin-top: .5rem; font-size: .78rem; }
+    .af-why summary { cursor: pointer; color: var(--accent); }
+    .af-why .grounded { display: block; margin-top: .3rem; }
+
+    /* typed evidence stacks in ONE calm column (chat-native), and the governed action buttons
+       collect into a compact wrap-row BELOW the cards (.action-row) — not giant 2-col grid cells.
+       This is the declutter: one readable downward flow, no side-by-side "soup". */
+    .components { display: flex; flex-direction: column; gap: .7rem; align-items: stretch; }
+    .issue-table table, .next-actions table, .sla-card table { width: 100%; }
+    /* the free-text column WRAPS; the short columns stay on one line. The old table-wide
+       white-space:nowrap defeated the wrap, so a long action/subject overran Status/Due and
+       overlapped them — this keeps each column in its lane. (.subject also has max-width:22rem
+       + overflow-wrap:anywhere above.) */
+    .issue-table th, .issue-table td, .next-actions th, .next-actions td,
+    .sla-card th, .sla-card td { white-space: nowrap; }
+    .issue-table td.subject, .next-actions td.subject { white-space: normal; }
+    .action-row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .1rem; }
+    .action-row .canned-action { font-size: .78rem; padding: .4rem .72rem; }
+
+    /* audit rail collapse — pure CSS checkbox, no JS (collapse is client-only chrome) */
+    #auditToggle { display: none; }
+    #auditToggle:checked ~ .shell { grid-template-columns: 232px minmax(0, 1fr) 42px; }
+    #auditToggle:checked ~ .shell .audit-rail .audit-body { display: none; }
+    #auditToggle:checked ~ .shell .audit-rail .audit-collapsed { display: block; }
+    .audit-collapsed { display: none; }
+    .audit-head { display: flex; align-items: center; gap: .4rem; margin-bottom: .7rem; }
+    .audit-head .ah-title { font-size: .72rem; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); font-weight: 700; }
+    .audit-toggle-btn { margin-left: auto; font-size: .72rem; padding: .15rem .5rem; border: 1px solid var(--border); border-radius: .35rem; cursor: pointer; }
+    .meta-strip { display: flex; flex-wrap: wrap; gap: .35rem; font-size: .72rem; color: var(--muted); margin-bottom: .7rem; }
+    .meta-strip .m { border: 1px solid var(--border); border-radius: 999px; padding: .05rem .45rem; background: var(--surface-2); }
+    .audit-sub { font-size: .66rem; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); font-weight: 600; margin: .9rem 0 .35rem; }
+    .grounded-chips { display: flex; flex-wrap: wrap; gap: .3rem; }
+    .thesis { font-size: .72rem; color: var(--muted); border-top: 1px solid var(--border); margin-top: 1rem; padding-top: .6rem; }
+
+    /* responsive: fold the rails as viewport narrows */
+    @media (max-width: 1080px) {
+      .shell { grid-template-columns: minmax(0, 1fr) 320px; }
+      .cmd-rail { display: none; }
+      #auditToggle:checked ~ .shell { grid-template-columns: minmax(0, 1fr) 42px; }
+    }
+    @media (max-width: 720px) {
+      .shell { grid-template-columns: minmax(0, 1fr); }
+      .audit-rail { position: static; height: auto; border-left: 0; border-top: 1px solid var(--border); }
+      .components { grid-template-columns: minmax(0, 1fr); }
+      /* on a phone the whole page scrolls; the chat column grows with its content instead of
+         owning an internal scroll region (which is cramped on a short viewport). */
+      .result-surface { height: auto; }
+      .conversation { overflow-y: visible; }
+    }
+
     /* login card */
     .card { max-width: 420px; margin: 3rem auto; border: 1px solid var(--border); border-radius: .6rem;
       padding: 1.5rem; box-shadow: var(--shadow); background: var(--surface); }
     .card h1 { font-size: 1.2rem; margin: 0 0 .25rem; }
     .card .sub { color: var(--muted); margin: 0 0 1.1rem; font-size: .9rem; }
-    .roles { display: flex; gap: .5rem; margin: 0 0 1rem; }
-    .roles form { flex: 1; margin: 0; }
-    .roles button { width: 100%; font-weight: 600; text-transform: capitalize; }
-    .divider { display: flex; align-items: center; gap: .6rem; color: var(--muted); font-size: .78rem; margin: .75rem 0; }
-    .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
     .manual label { display: block; margin: .5rem 0 .15rem; font-size: .85rem; }
     .manual input { width: 100%; padding: .5rem; box-sizing: border-box; border: 1px solid var(--border); border-radius: .35rem; background: var(--bg); color: var(--text); }
     .manual button { width: 100%; margin-top: .8rem; }
@@ -169,42 +237,12 @@
   </style>
 </head>
 <body>
-  <header>
-    <strong>Acme Operations Assistant</strong>
-    {% if caller %}
-      <span class="who">
-        {% if provider == "cloud" %}<span class="provider-chip provider-cloud">cloud · Gemini · not sovereign</span>
-        {% else %}<span class="provider-chip provider-local">self-hosted · sovereign</span>{% endif %}
-        <span>signed in as <code>{{ caller.username }}</code></span>
-        <form method="post" action="/ui/logout" style="display:inline">
-          <button type="submit" class="btn-ghost">Log out</button>
-        </form>
-      </span>
-    {% endif %}
-  </header>
-  {% if ops_links %}
-  <div class="ops-bar">
-    <span class="ops-label">operator consoles · dev mode</span>
-    {% for link in ops_links %}<a class="ops-link" href="{{ link.url }}" target="_blank" rel="noopener">{{ link.label }}</a>{% endfor %}
-  </div>
-  {% endif %}
-
   {% if not caller %}
+    {# ---- Unauthenticated: the login card (single-column, centred) ---- #}
+    <header class="topbar"><span class="brand">Acme Operations Assistant</span></header>
     <div class="card">
       <h1>Sign in</h1>
-      <p class="sub">Internal ops assistant over customer &amp; issue data. Pick a role to see the RBAC contrast, or sign in manually.</p>
-
-      <div class="roles">
-        {% for u in ["sales", "support", "admin"] %}
-          <form method="post" action="/ui/login">
-            <input type="hidden" name="username" value="{{ u }}">
-            <input type="hidden" name="password" value="{{ u }}-dev-throwaway">
-            <button type="submit" class="btn-primary">{{ u }}</button>
-          </form>
-        {% endfor %}
-      </div>
-
-      <div class="divider">or sign in manually</div>
+      <p class="sub">Internal ops assistant over customer &amp; issue data. Sign in with a demo user (listed in the README) or paste a bearer token.</p>
 
       <form class="manual" method="post" action="/ui/login">
         <label for="u">Username</label>
@@ -226,30 +264,79 @@
       <p class="note">Dev-only demo credentials — passwords are <code>&lt;user&gt;-dev-throwaway</code>, not production secrets.</p>
     </div>
   {% else %}
-    <p class="legend">Every tool call is authorized server-side at the tool boundary and written to an
-      append-only audit log; tool output is treated as untrusted data.</p>
+    {# The role for the single header chip comes ONLY from the validated CallerContext, never a
+       form/message — the same derivation the tool boundary enforces. #}
+    {% set role = 'admin' if 'admin' in caller.roles else ('support' if 'support_user' in caller.roles else 'sales') %}
 
-    <div class="canned">
-      {% for p in [
-          "Show the open issues for Globex Corporation and summarise the most active one.",
-          "Give me a customer escalation summary for Globex Corporation.",
-          "Create a next action for issue 101: schedule a follow-up call.",
-          "Summarize the issue history for issue 101."] %}
-        <button type="button" hx-post="/ui/chat" hx-target="#log" hx-swap="beforeend"
-                hx-indicator="#thinking" hx-vals='{"message": {{ p|tojson }} }'
-                hx-include="[name='session_id']">{{ p[:34] }}{% if p|length > 34 %}…{% endif %}</button>
-      {% endfor %}
+    <header class="topbar">
+      <span class="brand">Acme Operations Assistant</span>
+      {% if provider == "cloud" %}<span class="provider-chip provider-cloud">cloud · Gemini · not sovereign</span>
+      {% else %}<span class="provider-chip provider-local">self-hosted · sovereign</span>{% endif %}
+      <span class="who">
+        <span class="role-chip role-{{ role }}">{{ role }}</span>
+        <span>signed in as <code>{{ caller.username }}</code></span>
+        <form method="post" action="/ui/logout"><button type="submit" class="btn-ghost">Log out</button></form>
+      </span>
+    </header>
+
+    {% if ops_links %}
+    <div class="ops-bar">
+      <span class="ops-label">operator consoles · dev mode</span>
+      {% for link in ops_links %}<a class="ops-link" href="{{ link.url }}" target="_blank" rel="noopener">{{ link.label }}</a>{% endfor %}
     </div>
+    {% endif %}
 
-    <div id="log" hx-on::after-swap="this.lastElementChild && this.lastElementChild.scrollIntoView({behavior:'smooth', block:'start'})"></div>
-    <div id="thinking" class="htmx-indicator">Assistant is working<span class="dots"><i></i><i></i><i></i></span></div>
+    {# checkbox that drives the pure-CSS audit-rail collapse (client-only chrome, no request) #}
+    <input type="checkbox" id="auditToggle">
 
-    <form class="chat" hx-post="/ui/chat" hx-target="#log" hx-swap="beforeend" hx-indicator="#thinking"
-          hx-on::after-request="if(event.detail.successful){this.reset(); this.querySelector('input[name=message]').focus();}">
-      <input type="text" name="message" placeholder="Ask an operational question…" autocomplete="off" autofocus required>
-      <input type="hidden" name="session_id" value="{{ session_id }}">
-      <button type="submit" class="btn-primary">Send</button>
-    </form>
+    <div class="shell">
+
+      <!-- ==================== LEFT: COMMAND RAIL ==================== -->
+      <aside class="cmd-rail">
+        <div class="rail-sec">
+          <div class="rail-h">Commands</div>
+          <div class="cmd-list">
+            {% for p in [
+                "Show the open issues for Meridian Retail Group and summarise the most active one.",
+                "Give me a customer escalation summary for Meridian Retail Group.",
+                "Show me the operations queue wallboard.",
+                "What is the SLA status for Meridian Retail Group?",
+                "Create a next action for issue 101: schedule a follow-up call."] %}
+              <button type="button" hx-post="/ui/chat" hx-target="#conversation" hx-swap="beforeend"
+                      hx-indicator="#thinking" hx-vals='{"message": {{ p|tojson }} }'
+                      hx-include="[name='session_id']">{{ p[:36] }}{% if p|length > 36 %}…{% endif %}</button>
+            {% endfor %}
+          </div>
+        </div>
+      </aside>
+
+      <!-- ==================== CENTER: CONVERSATION SURFACE ==================== -->
+      <main class="result-surface">
+        <p class="legend">Every tool call is authorized server-side at the tool boundary and written to an
+          append-only audit log; tool output is treated as untrusted data.</p>
+
+        {# The downward-flowing conversation: each /ui/chat turn is APPENDED here (hx-swap=beforeend),
+           newest at the bottom. On every swap into this container we scroll the freshest exchange into
+           view — vendored htmx event attribute, no extra dependency. #}
+        <div id="conversation" class="conversation"
+             hx-on::after-swap="this.lastElementChild && this.lastElementChild.scrollIntoView({behavior:'smooth', block:'end'})">
+          <div class="convo-empty">Ask a question — each answer, its evidence cards, and the live governance ledger appear here; the conversation stacks downward.</div>
+        </div>
+
+        <div id="thinking" class="htmx-indicator">Assistant is working<span class="dots"><i></i><i></i><i></i></span></div>
+
+        <form class="ask" hx-post="/ui/chat" hx-target="#conversation" hx-swap="beforeend" hx-indicator="#thinking"
+              hx-on::after-request="if(event.detail.successful){this.reset(); this.querySelector('input[name=message]').focus();}">
+          <input type="text" name="message" placeholder="Ask an operational question…" autocomplete="off" autofocus required>
+          <input type="hidden" name="session_id" value="{{ session_id }}">
+          <button type="submit" class="btn-primary">Send</button>
+        </form>
+      </main>
+
+      <!-- ==================== RIGHT: GOVERNANCE / AUDIT RAIL ==================== -->
+      {% include "_governance_rail.html" %}
+
+    </div><!-- /shell -->
   {% endif %}
 </body>
 </html>

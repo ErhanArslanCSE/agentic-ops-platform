@@ -7,10 +7,8 @@
    from the re-validated token: a forged POST by a non-entitled role is DENIED there -> one DENIED
    audit row + no write + a 200 notice(denied) card. Never use |safe. #}
 {% if c.data.entitled %}
-  <div class="component">
-    <button type="button" class="canned-action"
-            hx-post="/ui/chat" hx-target="#log" hx-swap="beforeend" hx-indicator="#thinking"
-            hx-vals='{"message": {{ c.data.message|tojson }} }'
-            hx-include="[name='session_id']">{{ c.data.label }}</button>
-  </div>
+  <button type="button" class="canned-action"
+          hx-post="/ui/chat" hx-target="#conversation" hx-swap="beforeend" hx-indicator="#thinking"
+          hx-vals='{"message": {{ c.data.message|tojson }} }'
+          hx-include="[name='session_id']">{{ c.data.label }}</button>
 {% endif %}

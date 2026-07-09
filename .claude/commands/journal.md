@@ -1,6 +1,6 @@
 ---
 description: Append a dated AI_USAGE.md entry, prompting the maintainer for specifics
-argument-hint: "<what you delegated / reviewed or rewrote / hallucinations caught>"
+argument-hint: "<what you delegated / decisions & evaluation / hallucinations caught>"
 allowed-tools: Read, Edit, Bash(date:*)
 ---
 
@@ -9,7 +9,7 @@ it is only worth keeping if every entry is real and specific, so:
 
 - Get today's date by running `date +%Y-%m-%d` — never guess it.
 - Append; never rewrite or reorder existing entries.
-- The entry has three fields: **Delegated**, **Reviewed / rewrote by hand**, and
+- The entry has three fields: **Delegated**, **Decisions & evaluation**, and
   **Hallucinations or errors caught**.
 - You may fill in objectively-true facts about what happened this step (e.g.
   "AI drafted file X"). You must NOT invent the maintainer's opinions, review

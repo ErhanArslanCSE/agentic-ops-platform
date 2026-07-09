@@ -159,6 +159,33 @@ CREATE TABLE IF NOT EXISTS kb_articles (
 CREATE INDEX IF NOT EXISTS idx_kb_articles_embedding ON kb_articles USING hnsw (embedding vector_cosine_ops);
 CREATE INDEX IF NOT EXISTS idx_kb_articles_tsv ON kb_articles USING gin (content_tsv);
 
+-- ---- Identity read-model (roles / users / user_roles) ----
+-- A LOCAL MIRROR of the identities Keycloak owns — NOT the authorization source. Keycloak is the
+-- single source of truth for who exists and what roles they hold; the tool boundary re-derives roles
+-- from the freshly-validated JWT on every call (ADR-0003 / ADR-0010), NEVER from these tables. They
+-- exist for reporting and relational joins (e.g. "which users have been active"), are seeded with the
+-- realm's fixtures, and are kept in sync on login (the app upserts the caller's sub/username and
+-- re-syncs their roles from the token). Deliberately decoupled from the audit trail: audit_log carries
+-- the immutable sub itself and takes NO foreign key, so an audit write can never fail on a missing
+-- identity row. If these tables and Keycloak ever disagree, the JWT wins — by construction.
+CREATE TABLE IF NOT EXISTS roles (
+  role        text PRIMARY KEY,                          -- realm role name (matches the JWT realm_access role)
+  description text NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS users (
+  sub          text PRIMARY KEY,                         -- the immutable Keycloak subject: the identity key
+  username     text NOT NULL,                            -- preferred_username (display only; may be renamed)
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  last_seen_at timestamptz NOT NULL DEFAULT now()        -- refreshed by the login upsert
+);
+
+CREATE TABLE IF NOT EXISTS user_roles (
+  user_sub text NOT NULL REFERENCES users(sub) ON DELETE CASCADE,
+  role     text NOT NULL REFERENCES roles(role),
+  PRIMARY KEY (user_sub, role)
+);
+
 -- ---- Audit trail (append-only; tamper-EVIDENT, not tamper-proof — see the grants) ----
 -- One INSERT-only row per tool call (including DENIED). `user_id` is the caller's IMMUTABLE
 -- Keycloak `sub` (a username can be renamed or reused, which would collide identities);
@@ -208,6 +235,13 @@ GRANT INSERT ON next_actions  TO acme_app;  -- create_next_action
 GRANT UPDATE ON next_actions  TO acme_app;  -- complete_next_action (status/done_at/done_by)
 GRANT INSERT ON issue_updates TO acme_app;  -- add_issue_update, escalate_issue (the escalation note)
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO acme_app;
+
+-- Identity read-model: `roles` is a seeded reference the app only reads; the app upserts the caller
+-- into `users` and re-syncs their role snapshot in `user_roles` on login. This is a MIRROR for
+-- reporting/joins — authorization NEVER reads it (it is enforced at the tool boundary from the JWT).
+GRANT SELECT ON roles TO acme_app;
+GRANT SELECT, INSERT, UPDATE ON users TO acme_app;
+GRANT SELECT, INSERT, DELETE ON user_roles TO acme_app;
 
 -- Audit trail — two layers, stated precisely (NOT "tamper-proof"):
 --   (1) DB-level immutability for the APP role: INSERT + SELECT only, UPDATE/DELETE/TRUNCATE

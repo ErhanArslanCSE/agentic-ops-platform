@@ -25,6 +25,7 @@ Security invariants this module upholds:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Literal
 
 from core.auth.context import CallerContext
@@ -494,6 +495,20 @@ def _opt_int(value: Any) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
+def _fmt_date(value: Any) -> str:
+    """Project a raw ISO-8601 timestamp to a compact, locale-free display date (YYYY-MM-DD), so a
+    template never shows a raw '2026-06-20T22:29:32.955430Z'. Empty/unparseable -> "" (the template
+    then renders an em-dash). Read-side presentation only; the stored value is untouched."""
+    if not value:
+        return ""
+    text = str(value)
+    try:
+        return datetime.fromisoformat(text.replace("Z", "+00:00")).date().isoformat()
+    except (ValueError, TypeError):
+        # Best-effort: fall back to the leading date component if it parses positionally.
+        return text[:10]
+
+
 def _next_actions_components(inner: dict[str, Any], caller: CallerContext) -> list[Component]:
     rows: list[NextActionRow] = []
     for it in inner.get("next_actions") or []:
@@ -504,7 +519,7 @@ def _next_actions_components(inner: dict[str, Any], caller: CallerContext) -> li
                 id=_require_int(it.get("id"), "next action id"),
                 action=str(it.get("action", ""))[:_MAX_NOTE],
                 status=str(it.get("status", "")),
-                due_at=str(it.get("due_at") or ""),
+                due_at=_fmt_date(it.get("due_at")),
                 overdue=bool(it.get("overdue")),
             )
         )
@@ -767,10 +782,24 @@ def build_components(tool_results: list[dict[str, Any]], caller: CallerContext) 
             components.append(Component(type="notice", data=NoticeData(level="ok", text=text)))
         elif tool == "add_issue_update":
             iid = inner.get("issue_id")
-            components.append(
-                Component(
-                    type="notice", data=NoticeData(level="ok", text=f"Added a note to issue {iid}.")
-                )
+            text = (
+                f"That note is already the latest on issue {iid} — nothing added."
+                if inner.get("already_recorded")
+                else f"Added a note to issue {iid}."
             )
+            components.append(Component(type="notice", data=NoticeData(level="ok", text=text)))
         # Other tools (get_customer_profile, summarize_issue_history) are intermediate — no card.
-    return components
+
+    # Dedupe identical notices: a vague request can fan out several tools that all hit the SAME
+    # ambiguous customer (or all get DENIED), which would otherwise stack the same card 2-3 times.
+    # Only notices are collapsed (by level+text); every data card stays, order preserved.
+    deduped: list[Component] = []
+    seen: set[tuple[str, str]] = set()
+    for c in components:
+        if c.type == "notice":
+            key = (c.data.level, c.data.text)
+            if key in seen:
+                continue
+            seen.add(key)
+        deduped.append(c)
+    return deduped
