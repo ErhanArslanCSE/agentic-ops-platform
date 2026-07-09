@@ -14,18 +14,26 @@ A FastAPI app runs a hand-rolled agent loop that reasons over typed tools expose
 ```mermaid
 flowchart LR
   U[Staff browser] -->|HttpOnly cookie / Bearer| APP[FastAPI app<br/>chat + HTMX UI]
+  APP -->|password grant + JWKS validate| KC[Keycloak<br/>RS256 JWTs]
   APP --> LOOP[Hand-rolled agent loop<br/>tool output = UNTRUSTED data]
-  LOOP -->|one gateway endpoint| GW[LiteLLM gateway]
+  LOOP -->|chat completions| GW[LiteLLM gateway<br/>one endpoint · chat + embed routes]
   GW -->|LLM_PROVIDER=cloud| GEM[Google Gemini<br/>EXTERNAL · US vendor · NOT sovereign]
   GW -.->|LLM_PROVIDER=local| SELF[Self-hosted OpenAI-compatible<br/>you control · wired, not provisioned]
   LOOP ==>|forward the TOKEN, not the role| MCP{{MCP server — ENFORCEMENT POINT<br/>re-validate JWT · RBAC check · 1 audit row/call}}
-  MCP --> PG[(PostgreSQL<br/>system of record + append-only audit)]
+  KC -.JWKS.-> MCP
+  MCP --> PG[(PostgreSQL + pgvector<br/>system of record · append-only audit · RAG corpus)]
+  MCP -->|embed the RAG query| GW
+  GW -->|embeddings · always local| OLL[Ollama<br/>nomic-embed-text]
+  APP -.->|identity read-model upsert| PG
   APP --> RD[(Redis<br/>ephemeral session · never authz)]
-  KC[Keycloak<br/>RS256 JWTs] -.JWKS.-> MCP
-  APP -->|OTel spans| RED[Redacting exporter<br/>scrub secrets/PII BEFORE export] --> PHX[Arize Phoenix]
+  EMB[embedder<br/>one-shot at startup] -.->|embed corpus| GW
+  EMB -.->|write vectors| PG
+  APP -->|OTel spans| RED[Redacting exporter<br/>scrub secrets/PII BEFORE export]
+  MCP -->|OTel spans| RED
+  RED --> PHX[Arize Phoenix]
 ```
 
-*The one end-to-end trace, narrated in [§ Architecture](#architecture--the-request-lifecycle) and drawn in full in [`docs/architecture.md`](docs/architecture.md).*
+*The full runtime topology, end to end. The request lifecycle is narrated in [§ Architecture](#architecture--the-request-lifecycle); the `core/` ↔ `domains/` seam is drawn in [`docs/architecture.md`](docs/architecture.md).*
 
 ## Quickstart
 

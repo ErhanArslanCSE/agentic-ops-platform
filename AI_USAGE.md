@@ -5,16 +5,20 @@ consolidated my engineering decisions, my phase-gate transitions, and my evaluat
 single record — so the file tracks the judgement behind the build, not just the code that came out of it.
 Using AI to keep a running, honest account of my own decision-making was a deliberate part of the method.
 
-Each phase records:
-
-- **Delegated** — what I directed the AI to build or produce.
-- **Decisions & evaluation** — the judgement calls I made at the phase gate, and what I weighed before
-  moving on.
-- **Hallucinations or errors caught** — mistakes an independent, adversarial verification pass surfaced,
-  and how they were fixed.
-
 The decisions and evaluations are mine; the AI did the writing-up and consolidation. The security-critical
 calls — authentication, RBAC, SQL, secrets, and the audit trail — are the ones I own most directly.
+
+## In brief
+
+*This is the short account the assessment asks for. The four questions below are exactly the ones I need to answer about AI-tool use; I expand each with specific stories in person, and the detailed phase-by-phase log at the end is the evidence behind them.*
+
+**What I delegated, and why.** Scaffolding and boilerplate, first-draft SQL and tests, parallel code search and review, mechanical refactors, and the consolidation of this log. The AI was the fast typist and researcher; I kept the intent, the architecture, and every trust decision. The line I held: judgement can't be hard-gated, so anything that decides *what runs* or *who can see what* stayed a human checkpoint — the trust-boundary table below draws it exactly.
+
+**How I reviewed, validated, and tested it.** By running, never by reading a diff. Every change went through one governed loop: an independent adversarial review that flags but never fixes, then verification against the live stack — `pre-commit` as a hard gate (format, lint, secret-scan, the core/domain seam, unit tests), then `make test` / `make uat` / `make rbac-check` against real Postgres and Keycloak. The RBAC and audit paths especially were proven from the `audit_log` table, not taken on the model's word.
+
+**How I caught and corrected hallucinations.** The adversarial pass and the gates paid for themselves — several errors would otherwise have shipped: a stale eval matrix that would have committed a passing-looking regression; a domain term that leaked into the domain-free `core/` layer (caught by `make seam`); a shell script that worked in my shell but broke under POSIX `sh`; and my own over-aggressive fix that briefly broke a legitimate follow-up. Each was caught by *running the thing*, then corrected — the log records them phase by phase.
+
+**What I would NOT trust to AI without human oversight — in a client engagement.** The security-critical surfaces, owned by hand every time: authentication and token validation, the RBAC authorization rules, any SQL touching client data, secrets, and the audit trail. In a regulated client engagement I'd hold a firmer line still — I would not let an AI tool make the final authorization or data-exposure call, touch production data or migrations or destructive git history, sign off the release, or author the client-facing judgement (the trade-offs and the risk posture) unreviewed. AI accelerates the build; a human stays accountable for what the client is accountable for.
 
 ## How AI was used — the loop and the trust boundary
 
@@ -25,18 +29,18 @@ trust decisions, and every sign-off. Verification is by **running**, never by re
 
 ```mermaid
 flowchart TD
-  C["Contract — CLAUDE.md + RULES.md · the spec every step inherits"] --> P
-  P["Plan → STOP for my approval"] --> PF
-  PF["Pre-flight skills auto-fire · secure-component · root-cause"] --> B
-  B["AI builds code/docs · PostToolUse ruff --fix + black"] --> R
-  R["Independent adversarial review · code-reviewer · /review · audit team — flags, never fixes"] --> V
-  V["Verify by RUNNING · /verify (pre-commit + tests) · /rbac-check (live matrix + audit oracle)"] --> G
-  G{"pre-commit HARD GATE · ruff · black · gitleaks · conventional · core-seam · no-unsafe-templates · unit"}
+  C["Contract<br/>CLAUDE.md + RULES.md<br/>the spec every step inherits"] --> P
+  P["Plan<br/>then STOP for my approval"] --> PF
+  PF["Pre-flight skills auto-fire<br/>secure-component · root-cause"] --> B
+  B["AI builds code / docs<br/>PostToolUse: ruff --fix + black"] --> R
+  R["Independent adversarial review<br/>code-reviewer · /review · audit team<br/>flags, never fixes"] --> V
+  V["Verify by RUNNING<br/>/verify: pre-commit + tests<br/>/rbac-check: live matrix + audit oracle"] --> G
+  G{"pre-commit HARD GATE<br/>ruff · black · gitleaks · conventional<br/>core-seam · no-unsafe-templates · unit"}
   G -->|fail| B
-  G -->|pass| CM["Commit — conventional, one focused change at a time"]
-  CM --> J["Journal — the AI_USAGE.md entry · AI consolidates, I own the judgement"]
-  J --> HP["Hold — I run the final live gates + push"]
-  A["/audit — periodic standing-state sweep"] -. drift .-> PF
+  G -->|pass| CM["Commit<br/>conventional · one focused change"]
+  CM --> J["Journal: the AI_USAGE.md entry<br/>AI consolidates, I own the judgement"]
+  J --> HP["Hold<br/>I run the final live gates + push"]
+  A["/audit<br/>periodic standing-state sweep"] -. drift .-> PF
 ```
 
 Where the line sits — what I delegated, what I verified by hand, and what I never handed to the AI:
@@ -48,7 +52,45 @@ Where the line sits — what I delegated, what I verified by hand, and what I ne
 The one rule that holds it together: judgement can't be hard-gated, so every checkpoint above is a deliberate
 stop where I decide, and everything else is a machine-checkable rule.
 
+## How I verified — commands & tests
+
+The whole pass was verified by **running**, never by trusting a diff. The finished system stands on these:
+
+| Gate | Command | What it proves |
+|---|---|---|
+| Pre-commit (12 hooks) | `pre-commit run --all-files` | format, lint, secret scan, conventional commits, the `core/`↔`domains/` seam, no-unsafe-templates, unit tests — all green before any commit |
+| Integration suite | `make test` | 116 tests: auth, the RBAC tool boundary, the audit hash-chain, MCP, grounding |
+| End-to-end acceptance | `make uat` | 126 scenarios across all three roles on the live stack |
+| RBAC matrix (LLM-free) | `make rbac-check` | the 3-role × 12-tool authorization matrix, printed straight from `audit_log` |
+| Audit integrity | `make audit-immutable` · `make verify-audit-chain` | the trail is INSERT-only (UPDATE/DELETE revoked) and the `prev_hash` chain is unbroken |
+| Seam | `make seam` | `core/` never names a domain term — the substrate stays portable |
+| Behavioural probes (live) | ad-hoc against the running stack | 32/32 single-turn reads never mutated state · 0/12 multi-turn contamination · 4/4 legitimate follow-ups resolved |
+| Identity read-model | `make test` (`test_identity_readmodel_integration.py`) | 3/3: login upserts the caller, re-syncs roles FK-safely, and the seeded users match the pinned realm subs — with authorization provably unaffected |
+| Fresh bring-up | `docker compose up` | 8 services healthy from a clean volume; 15 KB + 12 resolved-issue embeddings built locally before the app starts |
+
+## Current status
+
+Feature-complete and verified against the brief. Authorization is enforced server-side at the MCP tool
+boundary and proven by the deterministic audit matrix; every answer is grounded in cited row-ids; the audit
+trail is append-only and tamper-evident; the eval and observability are real; the whole stack comes up on one
+`docker compose up`. Two limits are documented, not hidden: the self-hosted chat leg is wired but not
+provisioned (the claim is deployment portability, not a benchmarked sovereign deployment), and the sharpest
+behavioural ceiling — a hard multi-step conversational follow-up on the cheap cloud model — is a weak-model
+limit the provider-agnostic layer lifts with one config line.
+
 ---
+
+## Appendix — the detailed phase-by-phase log
+
+*Optional depth: the account above is drawn from this log. Skip it unless you want the evidence. Phases are numbered in build order; dates are secondary.*
+
+Each phase records:
+
+- **Delegated** — what I directed the AI to build or produce.
+- **Decisions & evaluation** — the judgement calls I made at the phase gate, and what I weighed before
+  moving on.
+- **Hallucinations or errors caught** — mistakes an independent, adversarial verification pass surfaced,
+  and how they were fixed.
 
 ## Phase 00 · Environment bootstrap  _(2026-07-06)_
 
@@ -843,29 +885,3 @@ their place — most of these would have shipped:
 - **Docs drifting from code**: Redis described as caching stable reads it doesn't cache, an "optional"
   hash-chain that is always on, a `content_tsv` source line that predated a schema change. Caught by a
   docs-vs-code correctness pass and corrected toward what the code actually does.
-
-## How I verified — commands & tests
-
-The whole pass was verified by **running**, never by trusting a diff. The finished system stands on these:
-
-| Gate | Command | What it proves |
-|---|---|---|
-| Pre-commit (12 hooks) | `pre-commit run --all-files` | format, lint, secret scan, conventional commits, the `core/`↔`domains/` seam, no-unsafe-templates, unit tests — all green before any commit |
-| Integration suite | `make test` | 116 tests: auth, the RBAC tool boundary, the audit hash-chain, MCP, grounding |
-| End-to-end acceptance | `make uat` | 126 scenarios across all three roles on the live stack |
-| RBAC matrix (LLM-free) | `make rbac-check` | the 3-role × 12-tool authorization matrix, printed straight from `audit_log` |
-| Audit integrity | `make audit-immutable` · `make verify-audit-chain` | the trail is INSERT-only (UPDATE/DELETE revoked) and the `prev_hash` chain is unbroken |
-| Seam | `make seam` | `core/` never names a domain term — the substrate stays portable |
-| Behavioural probes (live) | ad-hoc against the running stack | 32/32 single-turn reads never mutated state · 0/12 multi-turn contamination · 4/4 legitimate follow-ups resolved |
-| Identity read-model | `make test` (`test_identity_readmodel_integration.py`) | 3/3: login upserts the caller, re-syncs roles FK-safely, and the seeded users match the pinned realm subs — with authorization provably unaffected |
-| Fresh bring-up | `docker compose up` | 8 services healthy from a clean volume; 15 KB + 12 resolved-issue embeddings built locally before the app starts |
-
-## Current status
-
-Feature-complete and verified against the brief. Authorization is enforced server-side at the MCP tool
-boundary and proven by the deterministic audit matrix; every answer is grounded in cited row-ids; the audit
-trail is append-only and tamper-evident; the eval and observability are real; the whole stack comes up on one
-`docker compose up`. Two limits are documented, not hidden: the self-hosted chat leg is wired but not
-provisioned (the claim is deployment portability, not a benchmarked sovereign deployment), and the sharpest
-behavioural ceiling — a hard multi-step conversational follow-up on the cheap cloud model — is a weak-model
-limit the provider-agnostic layer lifts with one config line.
