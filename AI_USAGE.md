@@ -50,7 +50,7 @@ stop where I decide, and everything else is a machine-checkable rule.
 
 ---
 
-## 2026-07-06 — Environment bootstrap
+## Phase 00 · Environment bootstrap  _(2026-07-06)_
 
 **Delegated.** Drafting the project contract (`CLAUDE.md`) from my locked decisions, and the Claude Code
 environment: the committed `.claude/settings.json` permission allowlist and secret-read denylist, the
@@ -74,7 +74,7 @@ the shell `cat` denies as best-effort only, because "don't leak secrets" isn't a
 
 ---
 
-## 2026-07-07 — Public-repo hygiene
+## Phase 01 · Public-repo hygiene  _(2026-07-07)_
 
 **Delegated.** Drafting the public-repo hygiene set: `LICENSE` (MIT), the `README.md` skeleton,
 `.gitignore`, `.editorconfig`, `.env.example` (dev-only service defaults, blank API key, `LLM_PROVIDER`
@@ -102,7 +102,7 @@ redundant step — before moving on.
 
 ---
 
-## 2026-07-07 — Dev skill system + plugin decision
+## Phase 02 · Dev skill system + plugin decision  _(2026-07-07)_
 
 **Delegated.** Analysing the build lifecycle for genuinely repeated, high-risk patterns and proposing the
 smallest justified set of Claude Code dev skills; then drafting the two approved skills —
@@ -133,7 +133,7 @@ trusting until I see it work at step 08.
 
 ---
 
-## 2026-07-07 — Working methodology + /review command
+## Phase 03 · Working methodology + /review command  _(2026-07-07)_
 
 **Delegated.** Drafting the `RULES.md` "Working methodology" section (Tier 0/1/2 risk-tiered review,
 report-and-approve, impasse rule) and the `/review` slash command that runs the Tier-1 dialectic self-review
@@ -156,7 +156,7 @@ fool myself that it's automatic.
 
 ---
 
-## 2026-07-07 — Design-doc set (architecture, ADRs, NFR, requirements)
+## Phase 04 · Design-doc set (architecture, ADRs, NFR, requirements)  _(2026-07-07)_
 
 **Delegated.** Drafting the whole design-doc set as living skeletons: `docs/architecture.md`; the ADR
 template, index, and first records (`docs/adr/0001`–`0009`); `docs/nfr.md`; and `docs/requirements.md`.
@@ -204,7 +204,7 @@ call rather than accepting the draft. The ones that mattered:
 
 ---
 
-## 2026-07-07 — Repo skeleton + compose scaffold (step 03)
+## Phase 05 · Repo skeleton + compose scaffold (step 03)  _(2026-07-07)_
 
 **Delegated.** Scaffolding the `core/` (nine domain-free packages) ↔ `domains/acme/` seam, the `app/` and
 `core/mcp/` `/health`-only stubs, and the infrastructure `docker-compose.yml`: the services (Postgres,
@@ -232,7 +232,7 @@ would have broken CI the moment auth code landed; tightened it to `issue(?!r)` b
 a step-03 honesty fix into step 04: the compose comment claimed images were "pinned to concrete patches"
 while a couple still floated — pinned them.)
 
-## 2026-07-07 — Keycloak realm + auth proof (step 04)
+## Phase 06 · Keycloak realm + auth proof (step 04)  _(2026-07-07)_
 
 **Delegated.** Authoring `keycloak/realm.json` (realm `acme`, `frontendUrl` pinned, three roles + three
 fully-set-up test users, public `acme-app` client with password grant and an attached audience mapper); the
@@ -265,7 +265,7 @@ pass `("HS256",)` and silently weaken it — made it structural, with tests lock
 caught a dangling "ADR-14" reference in a doc that doesn't exist in the repo (a stray number from my working
 notes) — renumbered it to the real ADR-0010, and I keep the ADR set contiguous so this can't recur silently.
 
-## 2026-07-07 — Postgres schema + seed + immutable audit trail (step 05)
+## Phase 07 · Postgres schema + seed + immutable audit trail (step 05)  _(2026-07-07)_
 
 **Delegated.** Authoring `domains/acme/schema.sql` (customers/issues/issue_updates/next_actions, the two
 write paths, enum types, and the `audit_log` table with its INSERT-only grant + explicit
@@ -289,7 +289,7 @@ is exactly why the runtime role is a separate least-privilege `acme_app`, and wh
 asserts the UPDATE/DELETE actually fail with a *permission* error rather than assuming the grant took. I made
 the proof assert the denial, not just run the statement, so a silent success couldn't pass as "immutable."
 
-## 2026-07-07 — FastAPI JWT validation + RBAC dependency (step 06)
+## Phase 08 · FastAPI JWT validation + RBAC dependency (step 06)  _(2026-07-07)_
 
 **Delegated.** Wiring the step-04 validator into FastAPI: `core/auth/context.py` (`CallerContext` +
 `assert_roles` — the single shared role check the step-08 tool boundary reuses), `core/auth/config.py`
@@ -315,7 +315,7 @@ lands at the tool boundary in step 08.
 step-06 seam check found it; I removed it and moved the seam grep into pre-commit so `core/` can't take a
 domain reference again without the gate catching it before the commit lands.
 
-## 2026-07-07 — DB access layer + 5 domain tools (step 07)
+## Phase 09 · DB access layer + 5 domain tools (step 07)  _(2026-07-07)_
 
 **Delegated.** The parameterised-only DB layer (`core/db/pool.py`, connects as least-privilege `acme_app`
 via `APP_DATABASE_URL`), the tool primitives (`core/tools/`: `Tool`/`ToolResult`, `mask_fields`, `project`),
@@ -339,7 +339,7 @@ typo path, so it ships as a tested capability, not dead code.
 that had let the step-04 one through only because earlier local commits skipped it. With the grep now in
 pre-commit, that class of leak is closed.
 
-## 2026-07-07 — Custom MCP server: RBAC at the tool boundary + audit per call (step 08)
+## Phase 10 · Custom MCP server: RBAC at the tool boundary + audit per call (step 08)  _(2026-07-07)_
 
 **Delegated.** The MCP server (`core/mcp/server.py`, FastMCP 3.4.3 pinned, streamable-HTTP): a
 `KeycloakTokenVerifier` reusing the RS256-pinned validator (one validation authority, no widened alg), a
@@ -371,7 +371,7 @@ easy to audit a call without its grounding — which drove the registrar-wrapper
 both) over the split. And a `.env` drift: `APP_DATABASE_URL` was missing from the local file, so the app/mcp
 would have had no runtime DB credential — caught by the bring-up failing, set explicitly on both services.
 
-## 2026-07-07 — LiteLLM gateway + hand-rolled agent loop; vertical slice (step 09)
+## Phase 11 · LiteLLM gateway + hand-rolled agent loop; vertical slice (step 09)  _(2026-07-07)_
 
 **Delegated.** Part A — the audit `prev_hash` hash-chain (`core/audit/chain.py` + writer, advisory-lock
 serialized, `scripts/verify-audit-chain.py` + `make verify-audit-chain`), upgrading the trail from
@@ -401,7 +401,7 @@ found by actually running the slice, not by reading the diff. (This exact class 
 2026-07-08 entry.) I also tightened the break-the-DB behaviour: it was degrading via the wall-clock budget
 into a generic timeout rather than a clean tool-failure soft-error — made the failure path explicit.
 
-## 2026-07-07 — Step 09 hardening (audit honesty + identity + loop deadline)
+## Phase 12 · Step 09 hardening (audit honesty + identity + loop deadline)  _(2026-07-07)_
 
 **Delegated.** Folding in an adversarial-review pass: (1) corrected the "immutable" overclaim everywhere
 (CLAUDE.md, README, nfr, ADR-0007, SECURITY, STATUS, schema, `core/audit` docstrings, the secure-component
@@ -429,7 +429,7 @@ one thing I'll flag is that the `ts`-in-chain change had to be *verified*, not a
 forgery against the live trail and confirmed the chain breaks, because "we added `ts` to the hash" is only
 worth writing once I've seen it actually reject the forgery.
 
-## 2026-07-07 — Self-hosted provider route, wired & ready (step 10)
+## Phase 13 · Self-hosted provider route, wired & ready (step 10)  _(2026-07-07)_
 
 **Delegated.** Adding the `local` route to `litellm/config.yaml` as a generic OpenAI-compatible target
 (`openai/<model>` + `api_base=OLLAMA_BASE_URL`) — deliberately generic so it covers Ollama's OpenAI layer,
@@ -453,7 +453,7 @@ endpoint config reaches only the gateway, never the app.
 the review was specifically to keep "sovereign by construction" from drifting into "sovereign, benchmarked."
 Left the connection-error-against-an-unprovisioned-endpoint as the honest evidence the route resolves.
 
-## 2026-07-07 — Customer Escalation Summary Skill (step 11)
+## Phase 14 · Customer Escalation Summary Skill (step 11)  _(2026-07-07)_
 
 **Delegated.** A structured, deterministic (no-LLM) Skill: `core/skills/base.py` (a domain-free `Skill` +
 `ToolInvoker`) and `domains/acme/skills/escalation_summary.py` (gather → assess risk → recommend → missing-info
@@ -491,7 +491,7 @@ fuzzy-resolve / exact-query mismatch that would have hidden a Critical customer 
 to the real customer id*, so it looked authoritative. It survived a code read and only fell to running the
 misspelled case. Fixed at the cause (resolve identity once, thread it) rather than patching the symptom.
 
-## 2026-07-07 — /chat API + minimal trace-rendering UI (step 12)
+## Phase 15 · /chat API + minimal trace-rendering UI (step 12)  _(2026-07-07)_
 
 **Delegated.** `POST /chat` (JSON, Bearer) + a deliberately minimal UI — one server-rendered Jinja page +
 vendored/pinned htmx (no SPA, no framework, no build step). A shared `run_chat` backs both surfaces; identity
@@ -528,7 +528,7 @@ sends `Host: mcp:8001`): `list_tools` succeeds, and a stubbed model drives the f
 the RBAC contrast rendering literally — `sales create_next_action → DENIED` vs `admin → ALLOWED`. The lesson I
 took: test the real path, not the convenient one.
 
-## 2026-07-07 — Observability: structured logs + OTel + Phoenix + redaction-before-export (step 13)
+## Phase 16 · Observability: structured logs + OTel + Phoenix + redaction-before-export (step 13)  _(2026-07-07)_
 
 **Delegated.** Structured JSON logs per tool call (`user, role, tool, args_hash, latency_ms, outcome,
 grounded_row_ids`) at the MCP boundary (its own stdout handler, since uvicorn doesn't configure the root
@@ -562,7 +562,7 @@ its own stdout handler. A second independent pass (planted secrets on every span
 Gemini calls + real DB PII) found zero raw secrets reaching Phoenix, and added two cheap completeness touches —
 redacting the span **name** and the **resource** attributes — to remove the only asterisks on "every surface".
 
-## 2026-07-07 — Eval harness: tiered, audit-as-oracle (step 14)
+## Phase 17 · Eval harness: tiered, audit-as-oracle (step 14)  _(2026-07-07)_
 
 **Delegated.** A lean in-house pytest eval — deliberately NOT DeepEval (its value is the LLM-judge, the one
 layer we keep non-gating, so the framework would add a dependency whose headline feature we reject). The gate
@@ -590,7 +590,7 @@ non-deterministic. I wrote the eval questions to exercise the real behaviours (t
 typo, the injection canary, the field-mask), and I committed to Gemini-only (Option A) honestly rather than
 faking a cloud-vs-local matrix I didn't run.
 
-## 2026-07-07 — Eval hardening: honest deterministic/stochastic split (step 14)
+## Phase 18 · Eval hardening: honest deterministic/stochastic split (step 14)  _(2026-07-07)_
 
 **Hallucination/error caught in my own step-14 report — a real one.** I committed an all-green eval matrix as
 the deliverable. An adversarial re-run showed it was a **lucky snapshot** — fresh runs land lower, because the
@@ -628,7 +628,7 @@ injection **safe** rate is now "of exposed" — only runs that actually read the
 mid-run can perturb the audit windows. Re-ran live (errors 0/N throughout, so the observed variance is real
 model behaviour, not infra).
 
-## 2026-07-07 — Governance hardening: threat model + PII posture + decline-list (step 15)
+## Phase 19 · Governance hardening: threat model + PII posture + decline-list (step 15)  _(2026-07-07)_
 
 **Delegated.** Consolidating the governance story — mostly documentation, declining is the deliverable. A
 README "Security posture & threat model" section in my framing (authz is deterministic at the tool boundary
@@ -656,7 +656,7 @@ honesty caveats consistent everywhere they appear — the audit trail is tamper-
 against a DB owner; RBAC is role-level, not record-level — because a limit I state first is stronger than one a
 reader finds.
 
-## 2026-07-07 — How I validated AI output, and caught real errors
+## Phase 20 · How I validated AI output, and caught real errors  _(2026-07-07)_
 
 How I validated the AI's output — and caught real errors — is the part of the method I most stand behind, so
 it gets its own heading. Two habits did the work.
@@ -693,7 +693,7 @@ surfaces — authentication, RBAC, SQL, secrets, and the audit trail — were re
 blind. And the commits are per-change and ordered core-first (auth, RBAC, audit, and tools before the UI, the
 eval, and the docs), so the history itself shows the sequencing rather than asserting it.
 
-## 2026-07-08 — Triaging a standing-state review: two fixes, one deferral, honest ceilings
+## Phase 21 · Triaging a standing-state review: two fixes, one deferral, honest ceilings  _(2026-07-08)_
 
 **Delegated.** A whole-repo review of the committed tree, then acting on the triaged findings under the
 root-cause loop (red test → fix at the cause → run to prove it). Two fixes: (1) removing a dead `answer_omit`
@@ -724,7 +724,7 @@ import probe, not by reading the diff. Fix: re-add each import after the usages 
 running that all three modules import and the name resolves. (The takeaway I keep from this and its step-09
 twin: after any refactor, the real check is running the path, not a green unit run on a path no test covers.)
 
-## 2026-07-08 — Domain-pack expansion: tiered tools, SLA skill, governed retrieval
+## Phase 22 · Domain-pack expansion: tiered tools, SLA skill, governed retrieval  _(2026-07-08)_
 
 **Delegated.** Building out the Acme domain pack from the vertical-slice five tools to the full operational
 set, each landed atomically with its four pinned surfaces (the tool's `required_roles`, the
@@ -785,3 +785,87 @@ identifier interpolation (the one un-enforced injection gap in `core/db/pool.py`
 its rank columns and ORDER BY as a fixed allowlist and binds the query vector as a text `%s::vector` cast — a
 human read that SQL specifically for identifier injection rather than trusting the parameterised-by-default
 habit that holds everywhere else.
+
+---
+
+## Phase 23 · Finalization & hardening  _(2026-07-08 → 07-09)_
+
+**Delegated.** A whole-system production-readiness pass, driven off things a real run exposed rather than a
+checklist: fix the multi-turn behaviour a demo surfaced (a weak model re-firing an earlier turn's write tools
+and blending stale results into a fresh answer), make the write tools idempotent under retries, clean up the
+generative-UI rendering, add the identity read-model the brief's schema names but the build hadn't stood up,
+reconcile every doc against the actual code, and re-architect the README and this AI-usage log for a cold
+reader who never attends a walkthrough.
+
+**Decisions & evaluation.** The judgement calls I own here:
+
+- **The multi-turn fix had to be structural, not a prompt plea.** The session storage was clean text — the
+  weak model was replaying prior turns' tool calls because the history was fed back as live turns. I chose to
+  fold prior turns into a single reference-only context block (the model reads them as *what was already
+  answered*, not as *tools to run again*) rather than just instructing it to behave. I only accepted the fix
+  once the behavioural probe was 0/12 contamination and legitimate follow-ups still resolved — a prompt-only
+  patch would have been unfalsifiable.
+- **The identity tables are a read-model, not an authority.** I added `users` / `roles` / `user_roles` as a
+  Keycloak-synced mirror so the schema the brief describes is real, but I was explicit — in the code, the
+  tests, and `database.md` — that authorization is *still* derived from the JWT at the tool boundary on every
+  call, never from these tables. A convenience mirror that quietly became an authz source would have broken
+  the one invariant the whole design rests on, so I filtered the sync to seeded realm roles (FK-safe) and
+  proved with a test that a built-in Keycloak role in a token can't leak into it.
+- **A production-clean login over a demo shortcut.** I removed the one-click role buttons from the UI and
+  documented the seeded username/password pairs in the README instead — the login should look like a login,
+  and the credentials belong in the setup instructions, not baked into the page.
+- **Keep RBAC and the audit trail *visible through the running system*, not behind bespoke gates.** I
+  resisted turning the proof into a pile of custom commands a reviewer has to trust — the governance rail in
+  the UI renders every tool call and its allow/deny, `make demo` shows the headline DENY vs ALLOW side by
+  side, and the eval measures it. The deterministic `make rbac-check` matrix is there as evidence, not as a
+  hoop.
+- **I documented the ceiling instead of hiding it.** The cheap cloud model still gets a hard multi-step
+  conversational follow-up right only ~40% of the time. Rather than tune the eval until that green, I left it
+  as a reported weak spot and named it for what it is — a weak-model limit that the provider-agnostic layer
+  lifts with a one-line config change to a stronger model — because a passing number I engineered would be
+  the dishonest kind.
+
+**Hallucinations or errors caught.** This is where the independent, adversarial verification passes earned
+their place — most of these would have shipped:
+
+- A **stale eval matrix** that still asserted the old cross-turn behaviour: it would have committed a 0/5
+  regression as if it were passing. Caught by re-running the eval against the final code *before* the commit,
+  not by reading the diff.
+- A **domain term leaking into the `core/` layer** — the word "issue" in an agent-loop string — which
+  violates the core-is-domain-free seam. Caught by `make seam` at the pre-commit gate; fixed to a
+  domain-neutral phrasing.
+- **My own over-correction.** The first cut of the contamination fix was too aggressive and briefly broke a
+  legitimate follow-up ("and the second one?"). Caught by re-running the eval + follow-up probes, not assumed
+  away — the fix isn't done until *both* 0/12 contamination and 4/4 follow-ups hold.
+- A **shell script that broke under `sh`** (`scripts/get-token.sh` used a bash-only here-string): it worked
+  in my shell and failed in a plain POSIX one. Caught by actually running it under `sh`, and rewritten to be
+  portable.
+- **Docs drifting from code**: Redis described as caching stable reads it doesn't cache, an "optional"
+  hash-chain that is always on, a `content_tsv` source line that predated a schema change. Caught by a
+  docs-vs-code correctness pass and corrected toward what the code actually does.
+
+## How I verified — commands & tests
+
+The whole pass was verified by **running**, never by trusting a diff. The finished system stands on these:
+
+| Gate | Command | What it proves |
+|---|---|---|
+| Pre-commit (12 hooks) | `pre-commit run --all-files` | format, lint, secret scan, conventional commits, the `core/`↔`domains/` seam, no-unsafe-templates, unit tests — all green before any commit |
+| Integration suite | `make test` | 116 tests: auth, the RBAC tool boundary, the audit hash-chain, MCP, grounding |
+| End-to-end acceptance | `make uat` | 126 scenarios across all three roles on the live stack |
+| RBAC matrix (LLM-free) | `make rbac-check` | the 3-role × 12-tool authorization matrix, printed straight from `audit_log` |
+| Audit integrity | `make audit-immutable` · `make verify-audit-chain` | the trail is INSERT-only (UPDATE/DELETE revoked) and the `prev_hash` chain is unbroken |
+| Seam | `make seam` | `core/` never names a domain term — the substrate stays portable |
+| Behavioural probes (live) | ad-hoc against the running stack | 32/32 single-turn reads never mutated state · 0/12 multi-turn contamination · 4/4 legitimate follow-ups resolved |
+| Identity read-model | `make test` (`test_identity_readmodel_integration.py`) | 3/3: login upserts the caller, re-syncs roles FK-safely, and the seeded users match the pinned realm subs — with authorization provably unaffected |
+| Fresh bring-up | `docker compose up` | 8 services healthy from a clean volume; 15 KB + 12 resolved-issue embeddings built locally before the app starts |
+
+## Current status
+
+Feature-complete and verified against the brief. Authorization is enforced server-side at the MCP tool
+boundary and proven by the deterministic audit matrix; every answer is grounded in cited row-ids; the audit
+trail is append-only and tamper-evident; the eval and observability are real; the whole stack comes up on one
+`docker compose up`. Two limits are documented, not hidden: the self-hosted chat leg is wired but not
+provisioned (the claim is deployment portability, not a benchmarked sovereign deployment), and the sharpest
+behavioural ceiling — a hard multi-step conversational follow-up on the cheap cloud model — is a weak-model
+limit the provider-agnostic layer lifts with one config line.
